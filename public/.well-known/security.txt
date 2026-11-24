@@ -1,0 +1,4 @@
+Contact: mailto:security@gtm-validation-engine.example
+Preferred-Languages: en, nl, de, ar
+Canonical: /.well-known/security.txt
+Policy: /llms.txt

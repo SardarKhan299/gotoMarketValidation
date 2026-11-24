@@ -1,0 +1,15 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "GTM Validation Engine",
+  "name_for_model": "gtm_validation_engine",
+  "description_for_human": "Discover 150–200 country-locked product problems, 0–100 Kill-Switch scores, SEO ranking costs, and mobile app CPI benchmarks.",
+  "description_for_model": "Country-first SaaS & mobile app market intelligence platform covering NL, DE, UK, US, and AE. Provides deterministic 0-100 scoring, SEO keyword difficulty and CPC ranking costs, iOS/Android CPI budgets, and Gate 2 validation pages.",
+  "auth": {
+    "type": "none"
+  },
+  "api": {
+    "type": "openapi",
+    "url": "/api/openapi.json"
+  },
+  "llms_txt": "/llms.txt"
+}

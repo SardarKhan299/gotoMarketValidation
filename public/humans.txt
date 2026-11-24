@@ -1,0 +1,5 @@
+/* TEAM */
+Product: GTM Validation Engine
+Architecture: Next.js App Router, Cloudflare Workers, Cloudflare D1, Drizzle ORM
+Standards: WCAG 2.2 AA/AAA, Technical SEO, Generative Engine Optimization (GEO / llms.txt)
+Languages: EN, NL, DE, FR, ES, IT, PT, JA, KO, AR (RTL), PL, TR, ID, HI, VI, TH

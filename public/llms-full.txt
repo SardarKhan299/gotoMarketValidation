@@ -1,0 +1,28 @@
+# GTM Validation Engine — Full AI & Agentic Search Specification
+
+## 1. Product Summary
+GTM Validation Engine is a country-first SaaS & mobile app opportunity discovery, deterministic scoring, and go-to-market cost modeling platform running on Next.js App Router + Cloudflare Workers + Cloudflare D1.
+
+## 2. Deterministic 0–100 Opportunity Scoring & Kill-Switch Formula
+rawScore = (pain * 5) + (wtp * 4) + (frequency * 3) + (whitespace * 3) + (organic * 3) + (urgency * 2)
+- Kill-Switch 1: If organic === 1, finalScore is capped at 49 (No-Go).
+- Kill-Switch 2: If triggersLegalLiability === true, finalScore is capped at 49 (No-Go).
+- Verdict Tiers: > 70 = Tier 1 Go | 50–70 = Tier 2 Hold | <= 49 = No-Go.
+
+## 3. Country Market Cost & Mobile CPI Benchmarks
+| Country | Currency | Google Search CPC | iOS CPI (ASA) | Android CPI | 1,000 Mobile Installs (Paid / Blended) | Gate 2 Test Sprint | Monthly Launch Budget |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Netherlands (NL) | EUR | €1.75 – €2.90 | €1.85 | €1.15 | €1,500 / €750 | €280 – €420 | €1,150 / mo |
+| Germany (DE) | EUR | €2.30 – €3.80 | €2.35 | €1.45 | €1,900 / €950 | €380 – €550 | €1,650 / mo |
+| United Kingdom (UK) | GBP | £2.45 – £4.10 | £2.50 | £1.55 | £2,025 / £1,010 | £350 – £520 | £1,550 / mo |
+| United States (US) | USD | $3.90 – $6.80 | $3.80 | $2.25 | $3,025 / $1,510 | $500 – $780 | $2,400 / mo |
+| UAE (AE) | AED | AED 6.20 – 11.50 | AED 7.80 | AED 4.60 | AED 6,200 / AED 3,100 | AED 1,400 – 2,100 | AED 6,200 / mo |
+
+## 4. Multilingual UI Support (24 Tier-1, Tier-2, Tier-3 & Tier-4 Languages)
+English (EN), Dutch (NL), German (DE), French (FR), Spanish (ES), Italian (IT), Portuguese (PT), Japanese (JA), Korean (KO), Arabic (AR - RTL), Polish (PL), Turkish (TR), Indonesian (ID), Hindi (HI), Vietnamese (VI), Thai (TH), Urdu (UR - RTL), Bengali (BN), Filipino (TL), Swahili (SW), Persian (FA - RTL), Nepali (NE), Amharic (AM), Hausa (HA).
+
+## 5. Structured Application Routes
+- `/` — Country & Platform Scan Launcher, Saved Scans, Cross-Country Market & CPI Matrix.
+- `/markets/[country]` — Indexable SSR SEO/GEO benchmark pages (`nl`, `de`, `uk`, `us`, `ae`).
+- `/results/[scanId]` — Top 5 Ranked Opportunities, SEO Keyword Playbooks, Mobile CPI Budgets, 150–200 Problem Register, 5-Part Transparency Audit, Markdown & CSV exports.
+- `/v/[slug]` — Hosted Gate 2 Validation Landing Page with 5-question exposure calculator and refundable deposit checkout.

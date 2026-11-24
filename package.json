@@ -1,0 +1,36 @@
+{
+  "name": "gtm-validation-engine",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "test": "rm -rf .tmp-tests && ./node_modules/.bin/tsc -p tsconfig.test.json && node --test --require ./tests/register-alias.cjs .tmp-tests/tests/*.test.js && rm -rf .tmp-tests",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "analytics:scan": "node scripts/scan-analytics.mjs",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+  },
+  "dependencies": {
+    "@google/genai": "latest",
+    "@opennextjs/cloudflare": "latest",
+    "drizzle-orm": "latest",
+    "lucide-react": "latest",
+    "next": "^15.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "stripe": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "drizzle-kit": "latest",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0",
+    "wrangler": "latest"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules
+.env*
+.next
+.open-next
+.wrangler
+next-env.d.ts
+/dist/
+.tmp-tests
+*.tsbuildinfo

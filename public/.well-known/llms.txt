@@ -1,0 +1,15 @@
+# GTM Validation Engine — Country-First Market Intelligence & GTM Cost Engine
+
+> Full-stack SaaS market intelligence platform that harvests 150–200 country-locked product problems across Web/SaaS, Android, and iOS, scores them using a deterministic 0–100 Kill-Switch Engine, calculates SEO keyword ranking costs and mobile app CPI budgets, and deploys hosted Gate 2 validation landing pages.
+
+## Country Market Benchmarks (Canonical Keyword-Aligned Pages)
+- [Netherlands SaaS Market Validation](/markets/netherlands-saas-market-validation)
+- [Germany SaaS Market Validation](/markets/germany-saas-market-validation)
+- [UK SaaS Market Validation](/markets/uk-saas-market-validation)
+- [US SaaS Market Validation](/markets/us-saas-market-validation)
+- [UAE SaaS Market Validation](/markets/uae-saas-market-validation)
+
+## Machine-Readable Specs
+- [OpenAPI 3.1 Specification](/api/openapi.json)
+- [Full Specification](/llms-full.txt)
+- [XML Sitemap](/sitemap.xml)

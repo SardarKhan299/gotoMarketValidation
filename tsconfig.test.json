@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["esnext", "dom"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "resolveJsonModule": true,
+    "outDir": ".tmp-tests",
+    "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/db/seedCountryPacks.ts",
+    "src/lib/engine/evaluateBatch.ts",
+    "src/lib/engine/marketingEconomics.ts",
+    "src/lib/engine/auditReportBuilder.ts",
+    "src/lib/engine/pitchKitGenerator.ts",
+    "src/lib/harvester/countryHarvester.ts",
+    "tests/**/*.ts"
+  ]
+}
