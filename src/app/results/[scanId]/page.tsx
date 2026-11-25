@@ -183,6 +183,33 @@ export default function ScanResultsPage() {
     fetchReport();
   }, [scanId]);
 
+  const handleDrawerInterviewUpdate = async (
+    action: "record_interview_confirmed" | "record_interview_rejected"
+  ) => {
+    if (!activeValidationPage) return;
+    const res = await fetch("/api/validate", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: activeValidationPage.slug, action }),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as { validationPage?: ValidationPageRow };
+      if (json.validationPage) {
+        setActiveValidationPage(json.validationPage);
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                validationPages: prev.validationPages.map((p) =>
+                  p.id === json.validationPage!.id ? json.validationPage! : p
+                ),
+              }
+            : prev
+        );
+      }
+    }
+  };
+
   const handleValidateAndPitch = async (candidate: Top5CandidateRow) => {
     setGeneratingPitchId(candidate.id);
     setPitchError(null);
@@ -309,7 +336,7 @@ export default function ScanResultsPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="no-print flex flex-wrap items-center gap-2.5">
           <a
             href={`/api/scans/${scan.id}?format=markdown`}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
@@ -317,6 +344,14 @@ export default function ScanResultsPage() {
             <FileText className="h-4 w-4 text-slate-600" aria-hidden="true" />
             <span>Markdown (.md)</span>
           </a>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+          >
+            <FileText className="h-4 w-4 text-blue-700" aria-hidden="true" />
+            <span>Print / PDF Dossier</span>
+          </button>
           <a
             href={`/api/scans/${scan.id}?format=csv`}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
@@ -2133,7 +2168,7 @@ export default function ScanResultsPage() {
                     Hosted Gate 2 Pilot Page
                   </div>
                   <p className="mt-0.5 text-[11px] text-slate-600">
-                    5-question calculator &amp; refundable €
+                    5-question calculator &amp; refundable {mkt.currencySymbol}
                     {(activeValidationPage.depositCents / 100).toFixed(2)} deposit.
                   </p>
                 </div>
@@ -2157,7 +2192,23 @@ export default function ScanResultsPage() {
                             100
                         )
                       : 0}
-                    %
+                    % ({activeValidationPage.interviewsConfirmed}/{activeValidationPage.interviewsTotal})
+                  </div>
+                  <div className="mt-1.5 flex gap-1.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => handleDrawerInterviewUpdate("record_interview_confirmed")}
+                      className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      + Pain
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDrawerInterviewUpdate("record_interview_rejected")}
+                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      + No
+                    </button>
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200 p-3">
@@ -2176,7 +2227,7 @@ export default function ScanResultsPage() {
                 <div className="rounded-lg border border-slate-200 p-3">
                   <div className="text-[11px] text-slate-600">Deposits</div>
                   <div className="mt-1 font-mono text-sm font-bold text-emerald-700">
-                    {activeValidationPage.depositsCount} (€
+                    {activeValidationPage.depositsCount} ({mkt.currencySymbol}
                     {(
                       (activeValidationPage.depositsCount *
                         activeValidationPage.depositCents) /

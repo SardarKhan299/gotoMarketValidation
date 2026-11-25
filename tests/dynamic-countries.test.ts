@@ -13,6 +13,7 @@ import {
   getMarketCostBenchmark,
   getProductMarketingEconomics,
 } from "@/lib/engine/marketingEconomics";
+import { COUNTRY_SEO_PROFILES, SHORT_CODE_TO_SEO_SLUG } from "@/lib/seo/siteConfig";
 
 test("Tier-1 (16) and Tier-2 (12) packs cover 28 markets with zero pre-loaded static websites", () => {
   assert.equal(TIER1_COUNTRY_LIST.length, 16);
@@ -88,4 +89,12 @@ test("No country-hardcoded static site filters remain inside live harvester sour
     "Harvester must not contain NL-specific hardcoded site queries"
   );
   assert.ok(COUNTRY_PACK_SEEDS.JP.gl === "jp" && COUNTRY_PACK_SEEDS.ES.gl === "es");
+});
+
+test("Programmatic SEO /markets pages generate dynamically across all 28 Tier-1 & Tier-2 countries", () => {
+  assert.equal(Object.keys(COUNTRY_SEO_PROFILES).length, 28);
+  assert.equal(SHORT_CODE_TO_SEO_SLUG.es, "spain-saas-market-validation");
+  assert.equal(SHORT_CODE_TO_SEO_SLUG.in, "india-saas-market-validation");
+  assert.equal(SHORT_CODE_TO_SEO_SLUG.jp, "japan-saas-market-validation");
+  assert.equal(SHORT_CODE_TO_SEO_SLUG.nl, "netherlands-saas-market-validation");
 });

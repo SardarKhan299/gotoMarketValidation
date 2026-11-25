@@ -38,3 +38,16 @@ select:focus-visible {
     color: inherit;
   }
 }
+
+@media print {
+  header,
+  footer,
+  [role="tablist"],
+  button,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

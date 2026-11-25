@@ -317,15 +317,32 @@ function HostedValidationLandingPageInner() {
       {/* Clean Hero Card */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8">
         <div className="max-w-3xl space-y-2.5">
-          <span className="inline-block rounded border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700">
-            {landingCopy.badgeText}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-block rounded border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700">
+              {landingCopy.badgeText}
+            </span>
+            {landingCopy.nativeHeadlinePrompt && (
+              <span className="inline-block rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-900">
+                {landingCopy.nativeHeadlinePrompt}
+              </span>
+            )}
+          </div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
             {landingCopy.h1Headline}
           </h1>
           <p className="text-sm leading-relaxed text-slate-600">
             {landingCopy.subheadline}
           </p>
+          {landingCopy.nativeCtaLabel && (
+            <div className="pt-1">
+              <a
+                href="#pilot-email"
+                className="inline-flex min-h-[40px] items-center rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                {landingCopy.nativeCtaLabel}
+              </a>
+            </div>
+          )}
         </div>
       </section>
 
@@ -494,11 +511,38 @@ function HostedValidationLandingPageInner() {
                   </div>
 
                   <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-[11px] leading-relaxed text-amber-950">
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <ShieldAlert className="h-4 w-4 text-amber-700" aria-hidden="true" />
-                      <span>Non-Legal-Advice Disclaimer</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-semibold">
+                        <ShieldAlert className="h-4 w-4 text-amber-700" aria-hidden="true" />
+                        <span>Non-Legal-Advice Disclaimer</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="no-print rounded border border-amber-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        Print / Save Dossier PDF
+                      </button>
                     </div>
                     <p className="mt-1 text-amber-900">{landingCopy.nonLegalAdviceDisclaimer}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+                      <Link href="/privacy" className="text-amber-950 underline">
+                        Privacy Policy (GDPR / AVG)
+                      </Link>
+                      <Link href="/terms" className="text-amber-950 underline">
+                        Terms &amp; Liability Boundary
+                      </Link>
+                      {landingCopy.storePreOrderUrl && (
+                        <a
+                          href={landingCopy.storePreOrderUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-800 underline"
+                        >
+                          App Store Pre-Order / Storefront Search
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

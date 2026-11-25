@@ -22,6 +22,7 @@
     "src/lib/engine/auditReportBuilder.ts",
     "src/lib/engine/pitchKitGenerator.ts",
     "src/lib/harvester/countryHarvester.ts",
+    "src/lib/seo/siteConfig.ts",
     "tests/**/*.ts"
   ]
 }

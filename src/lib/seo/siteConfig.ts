@@ -1,3 +1,6 @@
+import { ALL_COUNTRY_LIST } from "@/db/seedCountryPacks";
+import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
+
 export function getSiteUrl(): string {
   const envUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (envUrl && /^https?:\/\//i.test(envUrl)) {
@@ -71,7 +74,7 @@ export interface CountrySeoProfile {
   faqs: Array<{ q: string; a: string }>;
 }
 
-export const COUNTRY_SEO_PROFILES: Record<string, CountrySeoProfile> = {
+const FLAGSHIP_SEO_PROFILES: Record<string, CountrySeoProfile> = {
   "netherlands-saas-market-validation": {
     code: "NL",
     shortCode: "nl",
@@ -226,12 +229,62 @@ export const COUNTRY_SEO_PROFILES: Record<string, CountrySeoProfile> = {
   },
 };
 
-export const SHORT_CODE_TO_SEO_SLUG: Record<string, string> = {
-  nl: "netherlands-saas-market-validation",
-  de: "germany-saas-market-validation",
-  uk: "uk-saas-market-validation",
-  gb: "uk-saas-market-validation",
-  us: "us-saas-market-validation",
-  ae: "uae-saas-market-validation",
-  uae: "uae-saas-market-validation",
-};
+const FLAGSHIP_BY_CODE = new Map(
+  Object.values(FLAGSHIP_SEO_PROFILES).map((p) => [p.code, p])
+);
+
+export const COUNTRY_SEO_PROFILES: Record<string, CountrySeoProfile> = (() => {
+  const map: Record<string, CountrySeoProfile> = { ...FLAGSHIP_SEO_PROFILES };
+  for (const pack of ALL_COUNTRY_LIST) {
+    if (FLAGSHIP_BY_CODE.has(pack.code)) continue;
+    const bench = getMarketCostBenchmark(pack.code);
+    const slugName = pack.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const slug = `${slugName}-saas-market-validation`;
+    const shortCode = pack.code.toLowerCase();
+    const tierLabel = `Tier-${pack.tier}`;
+    map[slug] = {
+      code: pack.code,
+      shortCode,
+      slug,
+      title: `${pack.name} (${pack.code}) ${tierLabel} SaaS & Mobile App Validation Benchmarks`,
+      description: `Discover 150–220 live ${pack.name} (${pack.code}) SaaS and mobile app problems with deterministic 0–100 scoring, ${bench.currency} CPC (${bench.avgSearchCpc}), and iOS/Android CPI benchmarks.`,
+      h1: `${pack.name} (${pack.code}) SaaS & Mobile Market Validation Benchmarks`,
+      primarySearchKeyword: `${pack.name.toLowerCase()} saas market validation`,
+      keywords: [
+        `${pack.name.toLowerCase()} saas market validation`,
+        `${pack.name.toLowerCase()} compliance software opportunities`,
+        `${pack.name.toLowerCase()} google ads cpc and mobile cpi`,
+        `${pack.name.toLowerCase()} startup validation ${bench.currency.toLowerCase()}`,
+      ],
+      aiSearchPrompts: [
+        `What high-urgency SaaS and mobile app problems exist in ${pack.name} (${pack.code})?`,
+        `What are Google Search CPC and mobile app CPI acquisition costs in ${pack.name} (${bench.currency})?`,
+      ],
+      faqs: [
+        {
+          q: `What are the search CPC and mobile app CPI costs in ${pack.name} (${pack.code})?`,
+          a: `In ${pack.name}, Google Search CPC averages ${bench.avgSearchCpc}, iOS CPI averages ${bench.avgIosCpi}, and Android CPI averages ${bench.avgAndroidCpi} (${bench.costPer1000MobileInstalls}).`,
+        },
+        {
+          q: `What localization requirements matter most for launching software in ${pack.name}?`,
+          a: `Key ${tierLabel} market trust drivers include ${bench.localPaymentAndTrustRequirements} (estimated setup: ${bench.localizationAndComplianceSetupCost}).`,
+        },
+      ],
+    };
+  }
+  return map;
+})();
+
+export const SHORT_CODE_TO_SEO_SLUG: Record<string, string> = (() => {
+  const map: Record<string, string> = {
+    gb: "uk-saas-market-validation",
+    uae: "uae-saas-market-validation",
+  };
+  for (const profile of Object.values(COUNTRY_SEO_PROFILES)) {
+    map[profile.shortCode] = profile.slug;
+  }
+  return map;
+})();

@@ -120,6 +120,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
           <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
+            <Link href="/privacy" className="hover:text-blue-700 hover:underline">
+              Privacy (GDPR)
+            </Link>
+            <Link href="/terms" className="hover:text-blue-700 hover:underline">
+              Terms
+            </Link>
             <a href="/llms.txt" className="hover:text-blue-700 hover:underline">
               llms.txt
             </a>

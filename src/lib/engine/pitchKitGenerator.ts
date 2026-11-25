@@ -18,6 +18,8 @@ export interface LandingPageCopy {
   gate2DepositTargetRange?: string;
   conciergeOfferLabel?: string;
   nativeCtaLabel?: string;
+  nativeHeadlinePrompt?: string;
+  storePreOrderUrl?: string;
   antiFeatureMvpBlocks: Array<{
     step: string;
     title: string;
@@ -322,6 +324,14 @@ export function buildPitchKitForCandidate(
       ? `Pre-Register Mobile Beta + Founders Lifetime Pass (${fmtMoney(20)})`
       : `Book Manual Concierge / 100-Record Audit (${fmtMoney(25)})`,
     nativeCtaLabel: native?.cta ?? "Calculate Exposure & Risk Score ->",
+    nativeHeadlinePrompt: native
+      ? `${native.label}: ${native.cta.replace(/\s*->\s*$/, "")} (${countryName})`
+      : undefined,
+    storePreOrderUrl: isMobilePrimary
+      ? `https://apps.apple.com/${market.countryCode === "UK" ? "gb" : market.countryCode.toLowerCase()}/search?term=${encodeURIComponent(
+          candidate.themeSlug.replace(/^[a-z]{2}-/, "").replace(/-/g, " ")
+        )}`
+      : undefined,
     antiFeatureMvpBlocks: [
       {
         step: "01",

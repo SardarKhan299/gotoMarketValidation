@@ -303,6 +303,8 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
   assert.ok(nlMobKit.outreachDm.includes("Hoi [Naam]"));
   assert.ok(nlMobKit.interviewScript[0].question.includes("NL:"));
   assert.ok(nlMobKit.interviewScript[0].question.includes("EN:"));
+  assert.ok(nlMobKit.landingCopy.nativeHeadlinePrompt?.includes("NL:"));
+  assert.ok(nlMobKit.landingCopy.storePreOrderUrl?.includes("apps.apple.com/nl/"));
   assert.equal(nlMobKit.landingCopy.validationTrack, "mobile_app");
   assert.equal(nlMobKit.landingCopy.gate2SignupTargetPct, 8);
 });
