@@ -9,10 +9,12 @@ import {
 } from "@/components/AnalyticsTracker";
 import type {
   CompetitorAuditRow,
+  ExecutionTrackerRow,
   ScanRow,
   Top5CandidateRow,
   ValidationPageRow,
 } from "@/db/schema";
+import { ExecutionPhase56Panel } from "@/components/ExecutionPhase56Panel";
 import type { TransparencyAuditReport } from "@/lib/engine/auditReportBuilder";
 import type { WhyChooseBreakdown } from "@/lib/engine/evaluateBatch";
 import type { InterviewQuestionItem } from "@/lib/engine/pitchKitGenerator";
@@ -55,8 +57,13 @@ type PrimaryReportTab =
   | "cost_matrix"
   | "register"
   | "audit_log";
-type CandidateDetailTab = "pillars" | "seo" | "mobile_marketing" | "competitors";
-type AuditSubTab = "breakdown" | "websites" | "queries" | "competitors";
+type CandidateDetailTab =
+  | "pillars"
+  | "seo"
+  | "mobile_marketing"
+  | "competitors"
+  | "phase6";
+type AuditSubTab = "breakdown" | "master_kpis" | "websites" | "queries" | "competitors";
 
 const PAGE_SIZE = 20;
 
@@ -117,6 +124,12 @@ export default function ScanResultsPage() {
   const [generatingPitchId, setGeneratingPitchId] = useState<string | null>(null);
   const [pitchError, setPitchError] = useState<string | null>(null);
   const [copiedDm, setCopiedDm] = useState(false);
+  const [trackersByCandidate, setTrackersByCandidate] = useState<
+    Record<string, ExecutionTrackerRow>
+  >({});
+  const [classEText, setClassEText] = useState("");
+  const [classEMsg, setClassEMsg] = useState<string | null>(null);
+  const [addingClassE, setAddingClassE] = useState(false);
   const initialAnalyticsMount = useRef(true);
 
   useEffect(() => {
@@ -149,6 +162,18 @@ export default function ScanResultsPage() {
           throw new Error(json.details || json.error || "Failed to load scan report");
         }
         setData(json);
+        void fetch(`/api/execution?scanId=${scanId}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((execJson: { trackers?: ExecutionTrackerRow[] } | null) => {
+            if (execJson?.trackers) {
+              const map: Record<string, ExecutionTrackerRow> = {};
+              for (const tr of execJson.trackers) {
+                map[tr.candidateId] = tr;
+              }
+              setTrackersByCandidate(map);
+            }
+          })
+          .catch(() => {});
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -366,6 +391,12 @@ export default function ScanResultsPage() {
             </span>
             <span className={`rounded border px-2 py-0.5 ${transparencyReport.phase1ExitGate.passedDomainCap ? "border-emerald-200 bg-emerald-50/70 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
               Top Domain ({transparencyReport.phase1ExitGate.maxDomainHost}): {transparencyReport.phase1ExitGate.singleDomainMaxPct}% (&lt;35%)
+            </span>
+            <span className={`rounded border px-2 py-0.5 ${transparencyReport.phase1ExitGate.passedDuplicateCap ? "border-emerald-200 bg-emerald-50/70 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
+              Dupes: {transparencyReport.phase1ExitGate.duplicateRatePct}% (&lt;20%)
+            </span>
+            <span className={`rounded border px-2 py-0.5 ${transparencyReport.phase1ExitGate.passedClassECap ? "border-emerald-200 bg-emerald-50/70 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
+              Class E: {transparencyReport.phase1ExitGate.classEPct}% (&lt;=10%)
             </span>
             <span className={`rounded border px-2 py-0.5 ${transparencyReport.phase1ExitGate.passedThemeDiversity ? "border-emerald-200 bg-emerald-50/70 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
               Themes: {transparencyReport.phase1ExitGate.distinctThemesCount} (&gt;=3)
@@ -932,6 +963,19 @@ export default function ScanResultsPage() {
                       >
                         {t.subTabCompetitors} ({candidateAudits.length})
                       </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={detailTab === "phase6"}
+                        onClick={() => setDetailTab("phase6")}
+                        className={`min-h-[44px] border-b-2 font-semibold transition ${
+                          detailTab === "phase6"
+                            ? "border-blue-700 text-blue-700"
+                            : "border-transparent text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        Phase 5–6: Smoke &amp; MVP
+                      </button>
                     </div>
                   </div>
 
@@ -1052,6 +1096,36 @@ export default function ScanResultsPage() {
                             {whyChoose.verificationAudit && (
                               <div className="rounded border border-emerald-200 bg-emerald-50/60 px-3 py-2 font-mono text-[11px] text-emerald-900">
                                 <strong>6-Point Check:</strong> {whyChoose.verificationAudit}
+                              </div>
+                            )}
+                            {whyChoose.antiFeatureChecklist && (
+                              <div className="rounded border border-slate-200 bg-slate-50/70 p-3 text-[11px]">
+                                <div className="flex items-center justify-between gap-2 font-semibold text-slate-900">
+                                  <span>Step 6 · 5-Point Anti-Feature Filter Gate</span>
+                                  <span
+                                    className={`rounded px-2 py-0.5 font-mono text-[10px] ${
+                                      whyChoose.antiFeatureChecklist.passedKillOrPivotGate
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : "bg-amber-100 text-amber-800"
+                                    }`}
+                                  >
+                                    {whyChoose.antiFeatureChecklist.verdictLabel}
+                                  </span>
+                                </div>
+                                <div className="mt-2 grid gap-1.5 sm:grid-cols-2 text-slate-700">
+                                  <div>
+                                    {whyChoose.antiFeatureChecklist.hardForcingEvent ? "✓" : "✕"} 1. Hard Forcing Event Check
+                                  </div>
+                                  <div>
+                                    {whyChoose.antiFeatureChecklist.painkillerNotVitamin ? "✓" : "✕"} 2. Painkiller vs. Vitamin Audit
+                                  </div>
+                                  <div>
+                                    {whyChoose.antiFeatureChecklist.singleCoreWorkflow ? "✓" : "✕"} 3. Scope Strip Test (1 Core Loop)
+                                  </div>
+                                  <div>
+                                    {whyChoose.antiFeatureChecklist.verifiedWorkaroundSpend ? "✓" : "✕"} 4. Verified Workaround Spend
+                                  </div>
+                                </div>
                               </div>
                             )}
                           </div>
@@ -1374,6 +1448,26 @@ export default function ScanResultsPage() {
                         </div>
                       </div>
                     )}
+
+                    {/* SUB-TAB 5: PHASE 5–6 SMOKE TEST & MVP BENCHMARKS */}
+                    {detailTab === "phase6" && (
+                      <ExecutionPhase56Panel
+                        scanId={scan.id}
+                        candidateId={activeCandidate.id}
+                        currencySymbol={mkt.currencySymbol}
+                        isMobilePrimary={!platforms.includes("Web / SaaS")}
+                        recommendedBudgetLabel={
+                          econ?.gate2PaidTestSprintCost ?? mkt.minGate2ValidationSprintCost
+                        }
+                        savedTracker={trackersByCandidate[activeCandidate.id] ?? null}
+                        onSaved={(saved) =>
+                          setTrackersByCandidate((prev) => ({
+                            ...prev,
+                            [saved.candidateId]: saved,
+                          }))
+                        }
+                      />
+                    )}
                   </div>
                 </div>
               );
@@ -1575,6 +1669,7 @@ export default function ScanResultsPage() {
                 <option value="B">Class B (Regulator)</option>
                 <option value="C">Class C (Stats)</option>
                 <option value="D">Class D (Competitor)</option>
+                <option value="E">Class E (Hypothesis &lt;=10%)</option>
               </select>
 
               <button
@@ -1587,14 +1682,58 @@ export default function ScanResultsPage() {
             </div>
           </div>
 
+          {/* Class E Internal Hypothesis Input (Capped <= 10%) */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-6 py-3 text-xs">
+            <input
+              type="text"
+              value={classEText}
+              onChange={(e) => setClassEText(e.target.value)}
+              placeholder="Log Class E internal product hypothesis (<= 10% cap, zero validation weight)..."
+              className="min-h-[38px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-500"
+            />
+            <button
+              type="button"
+              disabled={addingClassE || classEText.trim().length < 10}
+              onClick={async () => {
+                setAddingClassE(true);
+                setClassEMsg(null);
+                try {
+                  const res = await fetch(`/api/scans/${scan.id}/class-e`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ excerpt: classEText.trim() }),
+                  });
+                  const json = (await res.json()) as { error?: string };
+                  if (!res.ok) {
+                    setClassEMsg(json.error || "Failed to log Class E item");
+                    return;
+                  }
+                  setClassEText("");
+                  setClassEMsg("Class E hypothesis logged; reloading register...");
+                  const refresh = await fetch(`/api/scans/${scan.id}`);
+                  if (refresh.ok) {
+                    setData((await refresh.json()) as ScanReportResponse);
+                  }
+                } finally {
+                  setAddingClassE(false);
+                }
+              }}
+              className="min-h-[38px] shrink-0 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {addingClassE ? "Logging..." : "+ Log Class E Hypothesis"}
+            </button>
+            {classEMsg && <span className="font-mono text-[11px] text-slate-700">{classEMsg}</span>}
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
                 <tr>
                   <th className="px-4 py-3">Code</th>
+                  <th className="px-3 py-3">Concept / Persona</th>
                   <th className="px-3 py-3">Platform</th>
                   <th className="px-3 py-3">Class</th>
-                  <th className="px-4 py-3">Summary</th>
+                  <th className="px-4 py-3">Summary, Workaround &amp; Business Idea</th>
                   <th className="px-4 py-3 text-right">Source</th>
                 </tr>
               </thead>
@@ -1603,6 +1742,10 @@ export default function ScanResultsPage() {
                   <tr key={item.evidenceCode} className="hover:bg-slate-50">
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-slate-900">
                       {item.evidenceCode}
+                    </td>
+                    <td className="max-w-[200px] px-3 py-3 text-[11px]">
+                      <div className="font-mono font-semibold text-blue-800 truncate">{item.conceptId}</div>
+                      <div className="mt-0.5 text-slate-600 line-clamp-2">{item.persona}</div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-slate-700">
                       {item.platform}
@@ -1614,6 +1757,9 @@ export default function ScanResultsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="text-slate-900">{item.englishSummary}</div>
+                      <div className="mt-1 text-[11px] text-slate-600">
+                        <strong>Workaround:</strong> {item.impactWorkaround} · <strong>Idea:</strong> {item.businessIdea}
+                      </div>
                       {showNativeExcerpt && (
                         <div className="mt-1 text-[11px] text-slate-600">
                           Native: {item.nativeExcerpt}
@@ -1732,13 +1878,26 @@ export default function ScanResultsPage() {
               >
                 4. Competitor URLs ({transparencyReport.part5CompetitiveIntelligence.length})
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={auditSubTab === "master_kpis"}
+                onClick={() => setAuditSubTab("master_kpis")}
+                className={`min-h-[44px] border-b-2 font-semibold transition ${
+                  auditSubTab === "master_kpis"
+                    ? "border-blue-700 text-blue-700"
+                    : "border-transparent text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                5. Master KPI Scorecard
+              </button>
             </div>
           </div>
 
           <div role="tabpanel" className="p-6 text-xs">
             {auditSubTab === "breakdown" && (
               <div className="space-y-6">
-                <div className="grid gap-3 sm:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   {transparencyReport.part1Breakdown.byClass.map((cls) => (
                     <div
                       key={cls.evidenceClass}
@@ -1878,6 +2037,53 @@ export default function ScanResultsPage() {
                           >
                             Reviews <ExternalLink className="h-3 w-3" aria-hidden="true" />
                           </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {auditSubTab === "master_kpis" && transparencyReport.masterKpiTable && (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3">Phase / Milestone</th>
+                      <th className="px-3 py-3">Key Metric / KPI</th>
+                      <th className="px-3 py-3">Target Threshold</th>
+                      <th className="px-3 py-3">Observed</th>
+                      <th className="px-4 py-3 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {transparencyReport.masterKpiTable.map((row) => (
+                      <tr key={row.phase} className="hover:bg-slate-50">
+                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
+                          {row.phase}
+                        </td>
+                        <td className="px-3 py-3 text-slate-800">{row.metric}</td>
+                        <td className="px-3 py-3 text-slate-600">{row.threshold}</td>
+                        <td className="px-3 py-3 font-mono text-[11px] text-slate-800">
+                          {row.observedValue}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <span
+                            className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                              row.passed === true
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : row.passed === false
+                                  ? "border-rose-200 bg-rose-50 text-rose-800"
+                                  : "border-slate-200 bg-slate-50 text-slate-700"
+                            }`}
+                          >
+                            {row.passed === true
+                              ? "PASS"
+                              : row.passed === false
+                                ? "REVIEW"
+                                : "TRACKED"}
+                          </span>
                         </td>
                       </tr>
                     ))}

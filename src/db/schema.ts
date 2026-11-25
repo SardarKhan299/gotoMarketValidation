@@ -52,7 +52,7 @@ export const evidenceItems = sqliteTable(
       .references(() => scans.id, { onDelete: "cascade" }),
     evidenceCode: text("evidence_code").notNull(),
     platform: text("platform").notNull(),
-    evidenceClass: text("evidence_class", { enum: ["A", "B", "C", "D"] }).notNull(),
+    evidenceClass: text("evidence_class", { enum: ["A", "B", "C", "D", "E"] }).notNull(),
     themeSlug: text("theme_slug"),
     sourceUrl: text("source_url").notNull(),
     domainHost: text("domain_host").notNull(),
@@ -78,7 +78,7 @@ export const queryLogs = sqliteTable(
       .notNull()
       .references(() => scans.id, { onDelete: "cascade" }),
     platform: text("platform").notNull(),
-    evidenceClass: text("evidence_class", { enum: ["A", "B", "C", "D"] }).notNull(),
+    evidenceClass: text("evidence_class", { enum: ["A", "B", "C", "D", "E"] }).notNull(),
     queryOrEndpoint: text("query_or_endpoint").notNull(),
     targetDomain: text("target_domain"),
     resultsCount: integer("results_count").notNull().default(0),
@@ -178,7 +178,7 @@ export const validationLeads = sqliteTable(
     depositCents: integer("deposit_cents").notNull().default(0),
     stripeSessionId: text("stripe_session_id"),
     paymentStatus: text("payment_status", {
-      enum: ["waitlist", "pending_stripe", "paid_stripe", "simulated_deposit"],
+      enum: ["waitlist", "pending_stripe", "paid_stripe", "simulated_deposit", "concierge_pilot"],
     })
       .notNull()
       .default("waitlist"),
@@ -229,6 +229,53 @@ export const analyticsEvents = sqliteTable(
   ]
 );
 
+export const executionTrackers = sqliteTable(
+  "execution_trackers",
+  {
+    id: text("id").primaryKey(),
+    scanId: text("scan_id")
+      .notNull()
+      .references(() => scans.id, { onDelete: "cascade" }),
+    candidateId: text("candidate_id")
+      .notNull()
+      .unique()
+      .references(() => top5Candidates.id, { onDelete: "cascade" }),
+    infraCostCents: integer("infra_cost_cents").notNull().default(0),
+    adSpendCents: integer("ad_spend_cents").notNull().default(0),
+    adClicks: integer("ad_clicks").notNull().default(0),
+    usabilityUsersTested: integer("usability_users_tested").notNull().default(0),
+    usabilityUsersPassed: integer("usability_users_passed").notNull().default(0),
+    scopeLocked: integer("scope_locked", { mode: "boolean" }).notNull().default(false),
+    euGdprHosted: integer("eu_gdpr_hosted", { mode: "boolean" }).notNull().default(false),
+    privacyTosPublished: integer("privacy_tos_published", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    dataDeletionTested: integer("data_deletion_tested", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    nonAdvisoryDisclaimer: integer("non_advisory_disclaimer", { mode: "boolean" })
+      .notNull()
+      .default(true),
+    telemetryInstrumented: integer("telemetry_instrumented", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    day7ActivationPct: integer("day7_activation_pct").notNull().default(0),
+    medianTtfvHours: integer("median_ttfv_hours").notNull().default(0),
+    day30RetentionPct: integer("day30_retention_pct").notNull().default(0),
+    depositToPaidPct: integer("deposit_to_paid_pct").notNull().default(0),
+    activePartnersCount: integer("active_partners_count").notNull().default(0),
+    asoPageCvrPct: integer("aso_page_cvr_pct").notNull().default(0),
+    asoTrialToPaidPct: integer("aso_trial_to_paid_pct").notNull().default(0),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    index("execution_trackers_scan_idx").on(table.scanId),
+    index("execution_trackers_candidate_idx").on(table.candidateId),
+  ]
+);
+
 export type CountryPackRow = typeof countryPacks.$inferSelect;
 export type ScanRow = typeof scans.$inferSelect;
 export type EvidenceItemRow = typeof evidenceItems.$inferSelect;
@@ -238,3 +285,4 @@ export type CompetitorAuditRow = typeof competitorAudits.$inferSelect;
 export type ValidationPageRow = typeof validationPages.$inferSelect;
 export type ValidationLeadRow = typeof validationLeads.$inferSelect;
 export type AnalyticsEventRow = typeof analyticsEvents.$inferSelect;
+export type ExecutionTrackerRow = typeof executionTrackers.$inferSelect;

@@ -58,6 +58,14 @@ export interface Step1FoundationSummary {
   websitesSearched: Step1SearchedWebsite[];
 }
 
+export interface MasterKpiRow {
+  phase: string;
+  metric: string;
+  threshold: string;
+  observedValue: string;
+  passed: boolean | null;
+}
+
 export interface TransparencyAuditReport {
   marketCostBenchmark: MarketCostBenchmark;
   top5MarketingEconomics: Record<string, ProductMarketingEconomics>;
@@ -65,19 +73,24 @@ export interface TransparencyAuditReport {
   phase1ExitGate: {
     totalItems: number;
     classABCombinedPct: number;
+    classEPct: number;
+    duplicateRatePct: number;
     maxDomainHost: string;
     singleDomainMaxPct: number;
     distinctThemesCount: number;
     passedVolume: boolean;
     passedClassAB: boolean;
+    passedClassECap: boolean;
+    passedDuplicateCap: boolean;
     passedDomainCap: boolean;
     passedThemeDiversity: boolean;
     passedAllGates: boolean;
   };
+  masterKpiTable: MasterKpiRow[];
   part1Breakdown: {
     totalItems: number;
     byClass: Array<{
-      evidenceClass: "A" | "B" | "C" | "D";
+      evidenceClass: "A" | "B" | "C" | "D" | "E";
       label: string;
       count: number;
       percentage: number;
@@ -87,13 +100,17 @@ export interface TransparencyAuditReport {
       count: number;
       percentage: number;
     }>;
-    matrix: Record<string, Record<"A" | "B" | "C" | "D", number>>;
+    matrix: Record<string, Record<"A" | "B" | "C" | "D" | "E", number>>;
   };
   part2ProblemRegister: Array<{
     evidenceCode: string;
+    conceptId: string;
     platform: string;
     evidenceClass: string;
     themeSlug: string | null;
+    persona: string;
+    impactWorkaround: string;
+    businessIdea: string;
     englishSummary: string;
     nativeExcerpt: string;
     sourceUrl: string;
@@ -129,11 +146,12 @@ export interface TransparencyAuditReport {
   }>;
 }
 
-const CLASS_LABELS: Record<"A" | "B" | "C" | "D", string> = {
+const CLASS_LABELS: Record<"A" | "B" | "C" | "D" | "E", string> = {
   A: "Class A — Direct User, SME & App Store Pain",
   B: "Class B — Regulatory, Tax & Watchdog Enforcement",
   C: "Class C — Official Open Government & Macro Statistics",
   D: "Class D — Competitive Intelligence & Pricing Metadata",
+  E: "Class E — Internal Product Hypotheses (<= 10% Cap)",
 };
 
 /**
@@ -151,16 +169,22 @@ export function buildTransparencyAuditReport(input: {
   const pct = (count: number) =>
     totalItems > 0 ? Math.round((count / totalItems) * 1000) / 10 : 0;
 
-  const classCounts: Record<"A" | "B" | "C" | "D", number> = { A: 0, B: 0, C: 0, D: 0 };
+  const classCounts: Record<"A" | "B" | "C" | "D" | "E", number> = {
+    A: 0,
+    B: 0,
+    C: 0,
+    D: 0,
+    E: 0,
+  };
   const platformCounts: Record<string, number> = {
     "Web / SaaS": 0,
     Android: 0,
     iOS: 0,
   };
-  const matrix: Record<string, Record<"A" | "B" | "C" | "D", number>> = {
-    "Web / SaaS": { A: 0, B: 0, C: 0, D: 0 },
-    Android: { A: 0, B: 0, C: 0, D: 0 },
-    iOS: { A: 0, B: 0, C: 0, D: 0 },
+  const matrix: Record<string, Record<"A" | "B" | "C" | "D" | "E", number>> = {
+    "Web / SaaS": { A: 0, B: 0, C: 0, D: 0, E: 0 },
+    Android: { A: 0, B: 0, C: 0, D: 0, E: 0 },
+    iOS: { A: 0, B: 0, C: 0, D: 0, E: 0 },
   };
 
   const domainMap = new Map<
@@ -172,15 +196,29 @@ export function buildTransparencyAuditReport(input: {
       sampleUrls: string[];
     }
   >();
+  const seenNormalizedExcerpts = new Set<string>();
+  let duplicateItemsCount = 0;
 
   for (const item of input.evidenceItems) {
-    const cls = (item.evidenceClass as "A" | "B" | "C" | "D") || "A";
+    const cls = (item.evidenceClass as "A" | "B" | "C" | "D" | "E") || "A";
     classCounts[cls] = (classCounts[cls] ?? 0) + 1;
     platformCounts[item.platform] = (platformCounts[item.platform] ?? 0) + 1;
     if (!matrix[item.platform]) {
-      matrix[item.platform] = { A: 0, B: 0, C: 0, D: 0 };
+      matrix[item.platform] = { A: 0, B: 0, C: 0, D: 0, E: 0 };
     }
     matrix[item.platform][cls] = (matrix[item.platform][cls] ?? 0) + 1;
+
+    const normKey = (item.englishTranslation ?? item.nativeExcerpt)
+      .toLowerCase()
+      .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, "")
+      .slice(0, 56);
+    if (normKey.length > 18) {
+      if (seenNormalizedExcerpts.has(normKey)) {
+        duplicateItemsCount++;
+      } else {
+        seenNormalizedExcerpts.add(normKey);
+      }
+    }
 
     const existingDomain = domainMap.get(item.domainHost) ?? {
       count: 0,
@@ -215,6 +253,8 @@ export function buildTransparencyAuditReport(input: {
 
   const classABCount = classCounts.A + classCounts.B;
   const classABCombinedPct = pct(classABCount);
+  const classEPct = pct(classCounts.E);
+  const duplicateRatePct = pct(duplicateItemsCount);
   let maxDomainHost = "none";
   let maxDomainCount = 0;
   for (const [host, info] of domainMap.entries()) {
@@ -229,8 +269,15 @@ export function buildTransparencyAuditReport(input: {
   ).size;
   const passedVolume = totalItems >= 50;
   const passedClassAB = classABCombinedPct > 50;
+  const passedClassECap = classEPct <= 10;
+  const passedDuplicateCap = duplicateRatePct < 20;
   const passedDomainCap = singleDomainMaxPct < 35;
   const passedThemeDiversity = distinctThemesCount >= 3;
+
+  const candidateBySlug = new Map(input.top5Candidates.map((c) => [c.themeSlug, c]));
+  const topCandidate = input.top5Candidates[0];
+  const topScore = topCandidate?.finalScore ?? 0;
+  const topEcon = topCandidate ? top5MarketingEconomics[topCandidate.id] : undefined;
 
   // Step 1 Country Market Intelligence & Core Research Portals (100% dynamic per scan)
   type PortalGroupKey = "open_gov_stats" | "consumer_watchdogs" | "entrepreneur_civic";
@@ -467,6 +514,57 @@ export function buildTransparencyAuditReport(input: {
     websitesSearched,
   };
 
+  const masterKpiTable: MasterKpiRow[] = [
+    {
+      phase: "Phase 1 Setup",
+      metric: "Master Evidence Register & Live Portals",
+      threshold: "Operational across 3 portal categories & A–E rules",
+      observedValue: `${step1Foundation.websitesSearched.length} endpoints · ${domainMap.size} domains`,
+      passed: step1Foundation.websitesSearched.length > 0,
+    },
+    {
+      phase: "Phase 1 Execution",
+      metric: "Sourcing Volume, Diversity & Duplicate Cap",
+      threshold: ">= 50 items, < 35% domain cap, < 20% dupes, Class A+B > 50%, Class E <= 10%",
+      observedValue: `${totalItems} items · Top ${singleDomainMaxPct}% · Dupes ${duplicateRatePct}% · A+B ${classABCombinedPct}% · E ${classEPct}%`,
+      passed:
+        passedVolume &&
+        passedClassAB &&
+        passedDomainCap &&
+        passedDuplicateCap &&
+        passedClassECap &&
+        passedThemeDiversity,
+    },
+    {
+      phase: "Phase 2 Framing",
+      metric: "Concept Triangulation & 4 Pillars",
+      threshold: ">= 3 recurring themes framed with Cowan 4 Pillars & Anti-Feature gate",
+      observedValue: `${input.top5Candidates.length} candidates across ${distinctThemesCount} distinct themes`,
+      passed: distinctThemesCount >= 3 && input.top5Candidates.length >= 3,
+    },
+    {
+      phase: "Phase 3 Scoring",
+      metric: "Opportunity Score & Kill-Switch Threshold",
+      threshold: "> 70/100 weighted score (zero kill-switch triggers)",
+      observedValue: topCandidate ? `#1 ${topScore}/100 (${topCandidate.verdict})` : "No candidates",
+      passed: topScore > 70,
+    },
+    {
+      phase: "Phase 4 Audit",
+      metric: "IDEO DVF & Gate 1–3 Targets",
+      threshold: ">= 60% pain; >= 5% signup (or >= 8% mobile); LTV:CAC >= 4:1",
+      observedValue: topEcon ? `LTV:CAC ${topEcon.ltvToCacRatio}:1 (${topEcon.targetMonthlyArpu})` : "Ready in Pitch Kit",
+      passed: topEcon ? topEcon.passesGate3UnitEconomics : null,
+    },
+    {
+      phase: "Phase 6 MVP & Retention",
+      metric: "Steps 12–14 Usability, GDPR & Day-30 Retention",
+      threshold: ">= 80% usability; 1-click GDPR deletion; 35–50% D7; 45–50%+ D30",
+      observedValue: "Track per candidate in Phase 5–6 Tab",
+      passed: null,
+    },
+  ];
+
   return {
     marketCostBenchmark,
     top5MarketingEconomics,
@@ -474,19 +572,29 @@ export function buildTransparencyAuditReport(input: {
     phase1ExitGate: {
       totalItems,
       classABCombinedPct,
+      classEPct,
+      duplicateRatePct,
       maxDomainHost,
       singleDomainMaxPct,
       distinctThemesCount,
       passedVolume,
       passedClassAB,
+      passedClassECap,
+      passedDuplicateCap,
       passedDomainCap,
       passedThemeDiversity,
       passedAllGates:
-        passedVolume && passedClassAB && passedDomainCap && passedThemeDiversity,
+        passedVolume &&
+        passedClassAB &&
+        passedClassECap &&
+        passedDuplicateCap &&
+        passedDomainCap &&
+        passedThemeDiversity,
     },
+    masterKpiTable,
     part1Breakdown: {
       totalItems,
-      byClass: (["A", "B", "C", "D"] as const).map((cls) => ({
+      byClass: (["A", "B", "C", "D", "E"] as const).map((cls) => ({
         evidenceClass: cls,
         label: CLASS_LABELS[cls],
         count: classCounts[cls],
@@ -499,18 +607,37 @@ export function buildTransparencyAuditReport(input: {
       })),
       matrix,
     },
-    part2ProblemRegister: input.evidenceItems.map((item) => ({
-      evidenceCode: item.evidenceCode,
-      platform: item.platform,
-      evidenceClass: item.evidenceClass,
-      themeSlug: item.themeSlug,
-      englishSummary: item.englishTranslation ?? item.nativeExcerpt,
-      nativeExcerpt: item.nativeExcerpt,
-      sourceUrl: item.sourceUrl,
-      domainHost: item.domainHost,
-      publishedDate: item.publishedDate,
-      hasHardForcingEvent: Boolean(item.hasHardForcingEvent),
-    })),
+    part2ProblemRegister: input.evidenceItems.map((item) => {
+      const mappedCand = item.themeSlug ? candidateBySlug.get(item.themeSlug) : undefined;
+      const summary = item.englishTranslation ?? item.nativeExcerpt;
+      const slugReadable = (item.themeSlug ?? `${input.scan.countryCode.toLowerCase()}-market-pain`)
+        .replace(/^[a-z]{2}-/, "")
+        .replace(/-/g, " ");
+      return {
+        evidenceCode: item.evidenceCode,
+        conceptId: mappedCand ? `CPT-${mappedCand.rank} (${mappedCand.themeSlug})` : item.themeSlug ?? "UNMAPPED",
+        platform: item.platform,
+        evidenceClass: item.evidenceClass,
+        themeSlug: item.themeSlug,
+        persona: mappedCand
+          ? mappedCand.persona.slice(0, 96)
+          : `${input.scan.countryName} ${item.platform} user/operator`,
+        impactWorkaround: mappedCand
+          ? mappedCand.currentAlternatives.slice(0, 110)
+          : item.hasHardForcingEvent
+            ? "Manual compliance spreadsheet / regulatory penalty exposure"
+            : `Friction workaround reported on ${item.domainHost}`,
+        businessIdea: mappedCand
+          ? mappedCand.valueProposition.slice(0, 115)
+          : `Single-workflow ${input.scan.countryCode} automation for ${slugReadable}`,
+        englishSummary: summary,
+        nativeExcerpt: item.nativeExcerpt,
+        sourceUrl: item.sourceUrl,
+        domainHost: item.domainHost,
+        publishedDate: item.publishedDate,
+        hasHardForcingEvent: Boolean(item.hasHardForcingEvent),
+      };
+    }),
     part3ExecutedQueries: input.queryLogs.map((q) => ({
       id: q.id,
       platform: q.platform,
@@ -663,6 +790,15 @@ export function buildMarkdownAuditExport(input: {
   }
   lines.push("");
 
+  lines.push(`### Master Execution & Self-Evaluation KPI Summary`);
+  lines.push(`| Phase | Key Metric | Target Threshold | Observed | Status |`);
+  lines.push(`| --- | --- | --- | --- | --- |`);
+  for (const kpi of input.report.masterKpiTable) {
+    const status = kpi.passed === true ? "PASS" : kpi.passed === false ? "REVIEW" : "IN PROGRESS";
+    lines.push(`| ${kpi.phase} | ${kpi.metric} | ${kpi.threshold} | ${kpi.observedValue} | ${status} |`);
+  }
+  lines.push("");
+
   lines.push(`### 2. Searchable 150–200 Problem Register`);
   lines.push(`| Code | Platform | Class | English Summary | Source URL |`);
   lines.push(`| --- | --- | --- | --- | --- |`);
@@ -712,9 +848,13 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
   const rows = [
     [
       "Evidence Code",
+      "Concept ID",
       "Platform",
       "Class",
       "Theme Slug",
+      "Persona",
+      "Impact / Workaround",
+      "Business Idea",
       "Forcing Event",
       "Domain Host",
       "Published Date",
@@ -728,9 +868,13 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
     rows.push(
       [
         escapeCsv(item.evidenceCode),
+        escapeCsv(item.conceptId),
         escapeCsv(item.platform),
         escapeCsv(item.evidenceClass),
         escapeCsv(item.themeSlug ?? ""),
+        escapeCsv(item.persona),
+        escapeCsv(item.impactWorkaround),
+        escapeCsv(item.businessIdea),
         escapeCsv(item.hasHardForcingEvent ? "YES" : "NO"),
         escapeCsv(item.domainHost),
         escapeCsv(item.publishedDate ?? ""),

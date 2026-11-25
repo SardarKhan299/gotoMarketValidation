@@ -68,6 +68,8 @@ function HostedValidationLandingPageInner() {
   const [selectedDepositCents, setSelectedDepositCents] = useState<number>(1500);
   const [signupSuccess, setSignupSuccess] = useState(false);
   const [depositSuccess, setDepositSuccess] = useState(depositQueryStatus === "success");
+  const [conciergeSuccess, setConciergeSuccess] = useState(false);
+  const [gdprDeleteMsg, setGdprDeleteMsg] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<string | null>(null);
   const initialAnalyticsMount = useRef(true);
 
@@ -165,6 +167,7 @@ function HostedValidationLandingPageInner() {
     action:
       | "record_signup"
       | "record_deposit"
+      | "record_concierge"
       | "record_interview_confirmed"
       | "record_interview_rejected"
   ) => {
@@ -177,8 +180,8 @@ function HostedValidationLandingPageInner() {
         body: JSON.stringify({
           slug: page.slug,
           action,
-          email: email || "founder@company.nl",
-          depositCents: selectedDepositCents,
+          email: email || "founder@company.com",
+          depositCents: action === "record_concierge" ? 2500 : selectedDepositCents,
           exposureScore: totalRiskScore,
         }),
       });
@@ -195,6 +198,13 @@ function HostedValidationLandingPageInner() {
             eventType: "waitlist_signup",
           });
         }
+        if (action === "record_concierge") {
+          setConciergeSuccess(true);
+          void trackAppEvent({
+            section: `validation_${activeTab}`,
+            eventType: "waitlist_signup",
+          });
+        }
         if (action === "record_deposit") {
           void trackAppEvent({
             section: `validation_${activeTab}`,
@@ -206,6 +216,32 @@ function HostedValidationLandingPageInner() {
           }
           setDepositSuccess(true);
         }
+      }
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
+
+  const handleGdprDelete = async () => {
+    if (!page || !email.trim()) {
+      setGdprDeleteMsg("Enter your email address above to purge stored lead data.");
+      return;
+    }
+    setSubmittingAction("gdpr_delete");
+    try {
+      const res = await fetch(`/api/validate/${page.slug}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const json = (await res.json()) as { deleted?: boolean; removedRecords?: number; error?: string };
+      if (!res.ok) {
+        setGdprDeleteMsg(json.error || "Enter a valid email address.");
+      } else {
+        setGdprDeleteMsg(`1-Click GDPR Purge completed (${json.removedRecords ?? 0} record(s) removed).`);
+        setSignupSuccess(false);
+        setDepositSuccess(false);
+        setConciergeSuccess(false);
       }
     } finally {
       setSubmittingAction(null);
@@ -494,7 +530,7 @@ function HostedValidationLandingPageInner() {
                   <div className="rounded-lg border border-slate-200 p-4">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-900">
-                        Gate 2: Waitlist Conversion (&gt;= 5.0%)
+                        Gate 2: {landingCopy.validationTrack === "mobile_app" ? "App Pre-Order / Waitlist" : "Waitlist Conversion"} (&gt;= {landingCopy.gate2SignupTargetPct ?? 5}.0%)
                       </span>
                       <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-800">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
@@ -506,7 +542,7 @@ function HostedValidationLandingPageInner() {
                   <div className="rounded-lg border border-slate-200 p-4">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-900">
-                        Gate 2B / 3: Deposit Rate (Target 3.5% – 40% of signups)
+                        Gate 2B / 3: {landingCopy.gate2DepositTargetRange ?? "3.5% – 40% of signups"}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-800">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
@@ -616,6 +652,35 @@ function HostedValidationLandingPageInner() {
                     Refundable {currencySymbol}{(selectedDepositCents / 100).toFixed(2)} deposit recorded.
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  disabled={submittingAction === "record_concierge"}
+                  onClick={() => triggerAction("record_concierge")}
+                  className="mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 text-xs font-semibold text-blue-900 transition hover:bg-blue-100 disabled:opacity-60"
+                >
+                  <span>{landingCopy.conciergeOfferLabel ?? "Request Paid Concierge Audit Pilot"}</span>
+                </button>
+
+                {conciergeSuccess && (
+                  <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-xs font-semibold text-blue-900">
+                    Concierge pilot request logged in D1.
+                  </div>
+                )}
+
+                <div className="mt-4 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    disabled={submittingAction === "gdpr_delete"}
+                    onClick={handleGdprDelete}
+                    className="text-[11px] font-medium text-slate-500 underline hover:text-rose-700"
+                  >
+                    1-Click GDPR / AVG Data Deletion (Remove my stored lead record)
+                  </button>
+                  {gdprDeleteMsg && (
+                    <p className="mt-1 text-[11px] font-medium text-slate-700">{gdprDeleteMsg}</p>
+                  )}
+                </div>
               </div>
             </div>
           </div>

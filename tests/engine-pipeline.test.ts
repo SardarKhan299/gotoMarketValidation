@@ -134,10 +134,13 @@ test("evaluateHarvestedBatch separates macro context clusters from product candi
   assert.equal(res.top5Candidates.length, 3);
   for (const cand of res.top5Candidates) {
     assert.equal(cand.themeSlug.includes("-macro-"), false);
-    assert.ok(cand.whyChoose.ideoDesirability?.includes("Spain") === false || cand.whyChoose.ideoDesirability?.length);
+    assert.ok(cand.whyChoose.ideoDesirability?.length);
     assert.ok(cand.whyChoose.ideoFeasibility?.includes("Spain"));
     assert.ok(cand.whyChoose.ideoViability?.includes("€"));
     assert.ok(cand.whyChoose.verificationAudit?.includes("Recurrence"));
+    assert.ok(cand.whyChoose.antiFeatureChecklist);
+    assert.equal(cand.whyChoose.antiFeatureChecklist?.hardForcingEvent, true);
+    assert.equal(cand.whyChoose.antiFeatureChecklist?.passedKillOrPivotGate, true);
   }
 });
 
@@ -253,7 +256,15 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
   });
 
   assert.equal(report.phase1ExitGate.passedAllGates, true);
+  assert.equal(report.phase1ExitGate.passedClassECap, true);
+  assert.equal(report.phase1ExitGate.passedDuplicateCap, true);
   assert.equal(report.phase1ExitGate.singleDomainMaxPct, 25);
+  assert.equal(report.part1Breakdown.byClass.length, 5);
+  assert.equal(report.masterKpiTable.length, 6);
+  assert.ok(report.part2ProblemRegister[0].conceptId.length > 0);
+  assert.ok(report.part2ProblemRegister[0].persona.length > 0);
+  assert.ok(report.part2ProblemRegister[0].impactWorkaround.length > 0);
+  assert.ok(report.part2ProblemRegister[0].businessIdea.length > 0);
   assert.equal(report.step1Foundation.portalGroups.length, 3);
   assert.equal(report.step1Foundation.macroHorizons.length, 3);
   assert.equal(report.step1Foundation.websitesSearched.length, 2);
@@ -262,9 +273,12 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
   const md = buildMarkdownAuditExport({ scan, top5Candidates: [candidate], report });
   assert.ok(md.includes("Websites Searched For"));
   assert.ok(md.includes("Websites Reached That Contained Data"));
+  assert.ok(md.includes("Master Execution & Self-Evaluation KPI Summary"));
   assert.ok(md.includes("₹"));
 
   const csv = buildCsvAuditExport(report);
+  assert.ok(csv.includes("Concept ID"));
+  assert.ok(csv.includes("Persona"));
   assert.ok(csv.includes("EVD-001"));
   assert.ok(csv.includes("EVD-060"));
 
@@ -273,4 +287,22 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
   assert.ok(kit.interviewScript[3].question.includes("₹"));
   assert.ok(kit.interviewScript[3].question.includes("INR"));
   assert.ok(kit.slug.includes("in-gst-e-invoicing-reconciliation"));
+  assert.equal(kit.landingCopy.validationTrack, "b2b_saas");
+  assert.equal(kit.landingCopy.gate2SignupTargetPct, 5);
+
+  // Verify Bilingual Native + EN Prompts and Mobile App Track (Section 11)
+  const nlMobileCandidate: Top5CandidateRow = {
+    ...candidate,
+    id: "cand_nl_mob",
+    scanId: "scan_nl_mob01",
+    platformsJson: '["Android","iOS"]',
+    themeSlug: "nl-offline-receipt-vault",
+    problemTitle: "Netherlands (NL) Offline Receipt Vault",
+  };
+  const nlMobKit = buildPitchKitForCandidate(nlMobileCandidate, "NL", "Netherlands");
+  assert.ok(nlMobKit.outreachDm.includes("Hoi [Naam]"));
+  assert.ok(nlMobKit.interviewScript[0].question.includes("NL:"));
+  assert.ok(nlMobKit.interviewScript[0].question.includes("EN:"));
+  assert.equal(nlMobKit.landingCopy.validationTrack, "mobile_app");
+  assert.equal(nlMobKit.landingCopy.gate2SignupTargetPct, 8);
 });

@@ -2,6 +2,15 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import type { RawHarvestedItem, TargetPlatform } from "@/lib/harvester/countryHarvester";
 
+export interface AntiFeatureChecklist {
+  hardForcingEvent: boolean;
+  painkillerNotVitamin: boolean;
+  singleCoreWorkflow: boolean;
+  verifiedWorkaroundSpend: boolean;
+  passedKillOrPivotGate: boolean;
+  verdictLabel: "PASS — Advance to Scoring" | "PIVOT — Sharpen Forcing Event";
+}
+
 export interface WhyChooseBreakdown {
   forcingEvent: string;
   financialStakes: string;
@@ -12,6 +21,7 @@ export interface WhyChooseBreakdown {
   ideoFeasibility?: string;
   ideoViability?: string;
   verificationAudit?: string;
+  antiFeatureChecklist?: AntiFeatureChecklist;
 }
 
 export interface EvaluatedCandidate {
@@ -217,6 +227,24 @@ function buildDynamicCandidateFromCluster(
       ideoFeasibility: `Single-workflow automation using standard calendar/accounting CSV or OS APIs in ${countryName}; strictly non-advisory evidence compilation (avoids Kill-Switch 2).`,
       ideoViability: `Market budget ${market.recommendedMonthlyLaunchBudget} (${market.currency}) with estimated >85% software gross margin and >=4:1 LTV:CAC target.`,
       verificationAudit: `Reachable across ${domains.slice(0, 3).join(", ")} · Recurrence: ${group.length} hits · Forcing Events: ${forcingItems.length} · Classes: ${Array.from(distinctClasses).sort().join("+")} · Non-Advisory Safe: ${!triggersLegalLiability ? "YES" : "FLAGGED"}`,
+      antiFeatureChecklist: (() => {
+        const hardForcingEvent = forcingItems.length > 0 || urgency >= 4;
+        const painkillerNotVitamin = pain >= 3 && (forcingItems.length > 0 || lowStarReviews.length > 0);
+        const singleCoreWorkflow = true;
+        const verifiedWorkaroundSpend = pricingComplaints.length > 0 || distinctClasses.has("D") || wtp >= 3;
+        const passedKillOrPivotGate =
+          hardForcingEvent && painkillerNotVitamin && singleCoreWorkflow && verifiedWorkaroundSpend;
+        return {
+          hardForcingEvent,
+          painkillerNotVitamin,
+          singleCoreWorkflow,
+          verifiedWorkaroundSpend,
+          passedKillOrPivotGate,
+          verdictLabel: passedKillOrPivotGate
+            ? ("PASS — Advance to Scoring" as const)
+            : ("PIVOT — Sharpen Forcing Event" as const),
+        };
+      })(),
     },
     citedUrls,
     evidenceCount: group.length,

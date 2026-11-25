@@ -17,6 +17,7 @@ const UpdateMetricsSchema = z.object({
     "record_visit",
     "record_signup",
     "record_deposit",
+    "record_concierge",
     "record_interview_confirmed",
     "record_interview_rejected",
   ]),
@@ -255,6 +256,27 @@ export async function PATCH(request: Request) {
           createdAt: new Date().toISOString(),
         });
       }
+    } else if (action === "record_concierge") {
+      const amount = depositCents ?? 2500;
+      await db
+        .update(validationPages)
+        .set({
+          signupsCount: sql`${validationPages.signupsCount} + 1`,
+          depositsCount: sql`${validationPages.depositsCount} + 1`,
+        })
+        .where(eq(validationPages.slug, slug));
+
+      await db.insert(validationLeads).values({
+        id: `lead_${crypto.randomUUID().slice(0, 12)}`,
+        validationPageId: page.id,
+        slug,
+        email: email ?? "concierge@lead.local",
+        exposureScore: exposureScore ?? 0,
+        depositCents: amount,
+        stripeSessionId: null,
+        paymentStatus: "concierge_pilot",
+        createdAt: new Date().toISOString(),
+      });
     } else if (action === "record_interview_confirmed") {
       await db
         .update(validationPages)
