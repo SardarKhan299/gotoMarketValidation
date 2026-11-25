@@ -9,24 +9,32 @@ export const metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="border-b border-slate-200 pb-5">
-        <Link
-          href="/"
-          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Back to Workspace</span>
-        </Link>
-        <div className="mt-2 flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Privacy Policy &amp; GDPR / AVG Data Handling
-          </h1>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end">
+        <div>
+          <Link
+            href="/"
+            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to Workspace</span>
+          </Link>
+          <div className="mt-2 flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Privacy Policy &amp; GDPR / AVG Data Handling
+            </h1>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            Step 13 Compliance Standard · Deterministic PII Scrubbing &amp; Right to Erasure (Art. 17 GDPR)
+          </p>
         </div>
-        <p className="mt-1 text-xs text-slate-600">
-          Step 13 Compliance Standard · Deterministic PII Scrubbing &amp; Right to Erasure (Art. 17 GDPR)
-        </p>
+        <Link
+          href="/terms"
+          className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+        >
+          View Terms &amp; Disclaimer
+        </Link>
       </div>
 
       <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 text-xs leading-relaxed text-slate-700 shadow-2xs">

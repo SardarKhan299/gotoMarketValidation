@@ -18,11 +18,13 @@ import {
   Calculator,
   Check,
   CheckCircle2,
+  Copy,
   CreditCard,
   Layers,
   Loader2,
   Lock,
   Mail,
+  Printer,
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
@@ -71,6 +73,7 @@ function HostedValidationLandingPageInner() {
   const [conciergeSuccess, setConciergeSuccess] = useState(false);
   const [gdprDeleteMsg, setGdprDeleteMsg] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<string | null>(null);
+  const [copiedShareUrl, setCopiedShareUrl] = useState(false);
   const initialAnalyticsMount = useRef(true);
 
   useEffect(() => {
@@ -304,13 +307,41 @@ function HostedValidationLandingPageInner() {
               </strong>
             </span>
           </div>
-          <Link
-            href={`/results/${scan.id}`}
-            className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-blue-700 hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            {t.returnToReport}
-          </Link>
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  navigator.clipboard.writeText(window.location.href);
+                  setCopiedShareUrl(true);
+                  setTimeout(() => setCopiedShareUrl(false), 2000);
+                }
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              {copiedShareUrl ? (
+                <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
+              )}
+              <span>{copiedShareUrl ? "URL Copied" : "Copy Pilot URL"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              <Printer className="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
+              <span>Print / PDF</span>
+            </button>
+            <Link
+              href={`/results/${scan.id}`}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 font-semibold text-blue-700 hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.returnToReport}
+            </Link>
+          </div>
         </div>
       )}
 
@@ -519,9 +550,10 @@ function HostedValidationLandingPageInner() {
                       <button
                         type="button"
                         onClick={() => window.print()}
-                        className="no-print rounded border border-amber-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-900 hover:bg-amber-100"
+                        className="no-print inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                       >
-                        Print / Save Dossier PDF
+                        <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Print / Save Dossier PDF</span>
                       </button>
                     </div>
                     <p className="mt-1 text-amber-900">{landingCopy.nonLegalAdviceDisclaimer}</p>
@@ -624,7 +656,7 @@ function HostedValidationLandingPageInner() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="founder@company.com"
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-xs text-slate-900 focus:border-blue-700 focus:outline-none"
+                    className="scroll-mt-24 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-xs text-slate-900 focus:border-blue-700 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -735,17 +767,26 @@ function HostedValidationLandingPageInner() {
               <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
                 {interviewRate}%
               </div>
+              <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                {page.interviewsConfirmed}/{page.interviewsTotal} confirmed
+              </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
               <div className="text-[11px] text-slate-600">Gate 2 Conv</div>
-              <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
+              <div className="mt-0.5 font-mono text-sm font-bold text-blue-700 tabular-nums">
                 {signupConvRate}%
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                {page.signupsCount}/{page.visitorsCount} signups
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
               <div className="text-[11px] text-slate-600">Deposits</div>
               <div className="mt-0.5 font-mono text-sm font-bold text-emerald-700 tabular-nums">
                 {page.depositsCount}
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                {depositConvRate}% funded
               </div>
             </div>
           </div>

@@ -13,6 +13,7 @@ import {
   getMarketCostBenchmark,
   MARKET_COST_BENCHMARKS,
 } from "@/lib/engine/marketingEconomics";
+import { SHORT_CODE_TO_SEO_SLUG } from "@/lib/seo/siteConfig";
 import { useI18n } from "@/lib/i18n/LanguageContext";
 import {
   setActiveAnalyticsSection,
@@ -186,6 +187,15 @@ export default function HomePage() {
     }
     loadScans();
     fetchAnalytics();
+    const paramCountry = new URLSearchParams(window.location.search)
+      .get("country")
+      ?.trim()
+      .toUpperCase();
+    if (paramCountry && COUNTRY_PACK_SEEDS[paramCountry]) {
+      setSelectedCountry(paramCountry);
+      setMainTab("launcher");
+      setTier1QueueCodes((prev) => (prev.length <= 1 ? [paramCountry] : prev));
+    }
   }, []);
 
   const togglePlatform = (platform: PlatformOption) => {
@@ -896,7 +906,7 @@ export default function HomePage() {
           <div className="lg:col-span-5">
             <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
               <div className="border-b border-slate-200 px-5 pt-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                       {t.marketBenchmarkLabel}
@@ -905,9 +915,20 @@ export default function HomePage() {
                       {activePack.name} ({activePack.code}) · {activePack.currency}
                     </h3>
                   </div>
-                  <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
-                    {activePack.language}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
+                      {activePack.language}
+                    </span>
+                    {SHORT_CODE_TO_SEO_SLUG[activePack.code.toLowerCase()] && (
+                      <Link
+                        href={`/markets/${SHORT_CODE_TO_SEO_SLUG[activePack.code.toLowerCase()]}`}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-blue-700 hover:bg-slate-50"
+                      >
+                        <span>Brief</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
                 </div>
 
                 <div role="tablist" aria-label="Inspector sections" className="mt-3 flex gap-4 text-xs">
@@ -1276,16 +1297,26 @@ export default function HomePage() {
                       {mkt.recommendedMonthlyLaunchBudget}
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          selectTargetMarket(mkt.countryCode);
-                          setMainTab("launcher");
-                        }}
-                        className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-3 font-semibold text-slate-800 hover:bg-slate-50"
-                      >
-                        Select
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {SHORT_CODE_TO_SEO_SLUG[mkt.countryCode.toLowerCase()] && (
+                          <Link
+                            href={`/markets/${SHORT_CODE_TO_SEO_SLUG[mkt.countryCode.toLowerCase()]}`}
+                            className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-blue-700 hover:bg-slate-100"
+                          >
+                            Brief
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            selectTargetMarket(mkt.countryCode);
+                            setMainTab("launcher");
+                          }}
+                          className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-3 font-semibold text-slate-800 hover:bg-slate-50"
+                        >
+                          Select
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

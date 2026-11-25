@@ -34,6 +34,7 @@ import {
   FileText,
   Globe,
   Loader2,
+  Printer,
   Rocket,
   Search,
   ShieldCheck,
@@ -182,6 +183,18 @@ export default function ScanResultsPage() {
     }
     fetchReport();
   }, [scanId]);
+
+  useEffect(() => {
+    if (!drawerCandidate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDrawerCandidate(null);
+        setActiveValidationPage(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerCandidate]);
 
   const handleDrawerInterviewUpdate = async (
     action: "record_interview_confirmed" | "record_interview_rejected"
@@ -349,7 +362,7 @@ export default function ScanResultsPage() {
             onClick={() => window.print()}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
           >
-            <FileText className="h-4 w-4 text-blue-700" aria-hidden="true" />
+            <Printer className="h-4 w-4 text-blue-700" aria-hidden="true" />
             <span>Print / PDF Dossier</span>
           </button>
           <a
@@ -2136,9 +2149,16 @@ export default function ScanResultsPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Validation & Pitch Kit"
-          className="fixed inset-0 z-50 flex items-center justify-end bg-slate-950/40 backdrop-blur-xs"
+          onClick={() => {
+            setDrawerCandidate(null);
+            setActiveValidationPage(null);
+          }}
+          className="no-print fixed inset-0 z-50 flex items-center justify-end bg-slate-950/40 backdrop-blur-xs"
         >
-          <div className="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-xl">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-xl"
+          >
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div>
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">

@@ -115,13 +115,21 @@ export default async function CountryMarketSeoPage({
 
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end">
         <div>
-          <Link
-            href="/"
-            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to Workspace</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <Link
+              href="/"
+              className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-blue-700 hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Workspace</span>
+            </Link>
+            <span aria-hidden="true">/</span>
+            <Link href="/markets" className="font-medium text-slate-700 hover:text-blue-700 hover:underline">
+              Markets (28)
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="font-mono font-semibold text-slate-800">{pack.code}</span>
+          </div>
           <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">
             {profile.h1}
           </h1>
@@ -129,8 +137,8 @@ export default async function CountryMarketSeoPage({
         </div>
 
         <Link
-          href="/"
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+          href={`/?country=${pack.code}`}
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
         >
           <span>Run Live {pack.code} Scan</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

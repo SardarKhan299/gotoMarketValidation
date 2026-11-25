@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Languages, ShieldCheck } from "lucide-react";
 import { LanguageProvider, useI18n } from "@/lib/i18n/LanguageContext";
 import { LANGUAGE_OPTIONS, type SupportedLang } from "@/lib/i18n/translations";
@@ -9,6 +10,9 @@ import { AnalyticsTracker } from "@/components/AnalyticsTracker";
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const { lang, setLang, t } = useI18n();
+  const pathname = usePathname() || "/";
+  const isWorkspaceActive = pathname === "/" || pathname.startsWith("/results");
+  const isMarketsActive = pathname.startsWith("/markets");
 
   return (
     <>
@@ -21,26 +25,42 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3 sm:gap-4">
             <Link
               href="/"
               className="inline-flex min-h-[44px] items-center gap-2.5 rounded-lg px-1"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 font-mono text-xs font-bold text-white">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 font-mono text-xs font-bold text-white">
                 GV
               </div>
-              <span className="text-sm font-semibold tracking-tight text-slate-900">
+              <span className="hidden text-sm font-semibold tracking-tight text-slate-900 sm:inline">
                 {t.appTitle}
               </span>
             </Link>
             <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" aria-hidden="true" />
-            <nav aria-label="Primary" className="hidden items-center gap-2 sm:flex">
+            <nav aria-label="Primary" className="flex items-center gap-1">
               <Link
                 href="/"
-                className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                aria-current={isWorkspaceActive ? "page" : undefined}
+                className={`inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  isWorkspaceActive
+                    ? "bg-slate-100 text-slate-900"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
               >
                 {t.workspaces}
+              </Link>
+              <Link
+                href="/markets"
+                aria-current={isMarketsActive ? "page" : undefined}
+                className={`inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  isMarketsActive
+                    ? "bg-slate-100 text-slate-900"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Markets (28)
               </Link>
             </nav>
           </div>
@@ -86,7 +106,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-semibold text-slate-800">{t.appTitle}</span>
             <span className="text-slate-400" aria-hidden="true">·</span>
-            <span className="text-slate-600">28 Tier-1 &amp; Tier-2 Markets</span>
+            <Link href="/markets" className="font-medium text-blue-700 hover:underline">
+              28 Tier-1 &amp; Tier-2 Markets
+            </Link>
             <span className="text-slate-400" aria-hidden="true">·</span>
             <Link
               href="/markets/netherlands-saas-market-validation"
