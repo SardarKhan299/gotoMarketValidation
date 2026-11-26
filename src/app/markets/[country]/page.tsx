@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { COUNTRY_PACK_SEEDS } from "@/db/seedCountryPacks";
+import { ALL_COUNTRY_LIST, COUNTRY_PACK_SEEDS } from "@/db/seedCountryPacks";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import {
   buildHreflangAlternates,
@@ -125,7 +125,7 @@ export default async function CountryMarketSeoPage({
             </Link>
             <span aria-hidden="true">/</span>
             <Link href="/markets" className="font-medium text-slate-700 hover:text-blue-700 hover:underline">
-              Markets (28)
+              Markets ({ALL_COUNTRY_LIST.length})
             </Link>
             <span aria-hidden="true">/</span>
             <span className="font-mono font-semibold text-slate-800">{pack.code}</span>

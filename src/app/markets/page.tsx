@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { TIER1_COUNTRY_LIST, TIER2_COUNTRY_LIST } from "@/db/seedCountryPacks";
+import {
+  ALL_COUNTRY_LIST,
+  TIER1_COUNTRY_LIST,
+  TIER2_COUNTRY_LIST,
+  TIER3_COUNTRY_LIST,
+  TIER4_COUNTRY_LIST,
+} from "@/db/seedCountryPacks";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import { SHORT_CODE_TO_SEO_SLUG, getSiteUrl } from "@/lib/seo/siteConfig";
 import { ArrowLeft, ArrowRight, Globe, Play } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "All 28 Tier-1 & Tier-2 Markets — Acquisition & Validation Directory",
+  title: `All ${ALL_COUNTRY_LIST.length} Tier-1 to Tier-4 Markets — Acquisition & Validation Directory`,
   description:
-    "Browse country-specific SaaS & mobile app acquisition benchmarks, SEO CPC, iOS/Android CPI, and Gate 2 validation sprints across 28 Tier-1 and Tier-2 markets.",
+    `Browse country-specific SaaS & mobile app acquisition benchmarks, SEO CPC, iOS/Android CPI, and Gate 2 validation sprints across ${ALL_COUNTRY_LIST.length} Tier-1, Tier-2, Tier-3, and Tier-4 markets.`,
   alternates: {
     canonical: `${getSiteUrl()}/markets`,
   },
@@ -131,12 +137,13 @@ export default function MarketsDirectoryPage() {
           <div className="mt-1.5 flex items-center gap-2">
             <Globe className="h-5 w-5 text-blue-700" aria-hidden="true" />
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Global Market Intelligence Directory (28 Countries)
+              Global Market Intelligence Directory ({ALL_COUNTRY_LIST.length} Countries)
             </h1>
           </div>
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
             Country-locked acquisition economics, native discovery channels, and dynamic live
-            search readiness across all 16 Tier-1 and 12 Tier-2 markets.
+            search readiness across all {TIER1_COUNTRY_LIST.length} Tier-1, {TIER2_COUNTRY_LIST.length} Tier-2,{" "}
+            {TIER3_COUNTRY_LIST.length} Tier-3, and {TIER4_COUNTRY_LIST.length} Tier-4 markets.
           </p>
         </div>
 
@@ -159,10 +166,26 @@ export default function MarketsDirectoryPage() {
 
       <MarketDirectoryGrid
         title="Tier-2 High-Growth Emerging SaaS & Mobile Markets"
-        subtitle="Rapidly digitizing growth markets across Asia, EMEA, and LATAM with lower CPI and localized fintech adoption."
+        subtitle="Digitizing economies across Southern/Eastern Europe, APAC, LATAM, and MENA with mandatory e-invoicing & lower CPI."
         badgeClass="border-indigo-200 bg-indigo-50 text-indigo-800"
         tierLabel="Tier-2 Markets"
         countries={TIER2_COUNTRY_LIST}
+      />
+
+      <MarketDirectoryGrid
+        title="Tier-3 Fast-Growing Digital & Regional SaaS Hubs"
+        subtitle="Rapidly scaling Southeast Asian, LATAM, and Central European SaaS markets anchored by local QR payments and fiscal APIs."
+        badgeClass="border-amber-200 bg-amber-50 text-amber-800"
+        tierLabel="Tier-3 Markets"
+        countries={TIER3_COUNTRY_LIST}
+      />
+
+      <MarketDirectoryGrid
+        title="Tier-4 Frontier & High-Volume Mobile-First Markets"
+        subtitle="Ultra-low CPI mobile-first growth economies across South Asia, Africa, MENA, and Andean LATAM with strong fintech wedges."
+        badgeClass="border-emerald-200 bg-emerald-50 text-emerald-800"
+        tierLabel="Tier-4 Markets"
+        countries={TIER4_COUNTRY_LIST}
       />
     </div>
   );

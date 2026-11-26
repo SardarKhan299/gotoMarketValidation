@@ -117,10 +117,14 @@ test("Design-system consistency, navigation, accessibility, and pitch UX invaria
     assert.ok(src.includes("min-h-[44px]"), `${pagePath} must provide accessible 44px CTAs`);
   }
 
-  // Deep link from Markets & Market Brief -> Workspace pre-selected country
+  // Deep link from Markets & Market Brief -> Workspace pre-selected country + Tier 1-4 filters
   const home = readSrc("src/app/page.tsx");
   assert.ok(home.includes('get("country")'), "Home workspace must support ?country=XX pre-selection");
   assert.ok(home.includes("SHORT_CODE_TO_SEO_SLUG"), "Home workspace must cross-link to /markets/[slug]");
+  assert.ok(home.includes("TIER3_COUNTRY_LIST") && home.includes("TIER4_COUNTRY_LIST"), "Home workspace must expose Tier-3 & Tier-4 filters");
+
+  const marketsDir = readSrc("src/app/markets/page.tsx");
+  assert.ok(marketsDir.includes("TIER3_COUNTRY_LIST") && marketsDir.includes("TIER4_COUNTRY_LIST"), "/markets directory must render Tier-3 & Tier-4 grids");
 
   const marketBrief = readSrc("src/app/markets/[country]/page.tsx");
   assert.ok(marketBrief.includes("/?country=${pack.code}"), "Market brief CTA must pre-select country");

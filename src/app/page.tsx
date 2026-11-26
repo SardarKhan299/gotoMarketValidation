@@ -8,6 +8,8 @@ import {
   COUNTRY_PACK_SEEDS,
   TIER1_COUNTRY_LIST,
   TIER2_COUNTRY_LIST,
+  TIER3_COUNTRY_LIST,
+  TIER4_COUNTRY_LIST,
 } from "@/db/seedCountryPacks";
 import {
   getMarketCostBenchmark,
@@ -111,7 +113,7 @@ export default function HomePage() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("costs");
 
   const [selectedCountry, setSelectedCountry] = useState<string>("US");
-  const [marketTierFilter, setMarketTierFilter] = useState<"all" | 1 | 2>("all");
+  const [marketTierFilter, setMarketTierFilter] = useState<"all" | 1 | 2 | 3 | 4>("all");
   const [tier1QueueCodes, setTier1QueueCodes] = useState<string[]>([
     "US",
     "UK",
@@ -125,7 +127,11 @@ export default function HomePage() {
       ? TIER1_COUNTRY_LIST
       : marketTierFilter === 2
         ? TIER2_COUNTRY_LIST
-        : ALL_COUNTRY_LIST;
+        : marketTierFilter === 3
+          ? TIER3_COUNTRY_LIST
+          : marketTierFilter === 4
+            ? TIER4_COUNTRY_LIST
+            : ALL_COUNTRY_LIST;
   const [customTopic, setCustomTopic] = useState<string>("");
   const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformOption[]>([
     "Web / SaaS",
@@ -283,7 +289,7 @@ export default function HomePage() {
     for (let i = 0; i < tier1QueueCodes.length; i++) {
       const code = tier1QueueCodes[i];
       const name = COUNTRY_PACK_SEEDS[code]?.name ?? code;
-      const tierLabel = COUNTRY_PACK_SEEDS[code]?.tier === 2 ? "Tier-2" : "Tier-1";
+      const tierLabel = `Tier-${COUNTRY_PACK_SEEDS[code]?.tier ?? 1}`;
       setScanStepText(`Auto-scanning ${tierLabel} (${i + 1}/${tier1QueueCodes.length}): ${name} (${code})...`);
       setAutoBatchResults((prev) =>
         prev.map((row) =>
@@ -490,7 +496,7 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">
-                      {t.stepTargetMarket} · Tier-1 ({TIER1_COUNTRY_LIST.length}) &amp; Tier-2 ({TIER2_COUNTRY_LIST.length})
+                      {t.stepTargetMarket} · T1 ({TIER1_COUNTRY_LIST.length}) · T2 ({TIER2_COUNTRY_LIST.length}) · T3 ({TIER3_COUNTRY_LIST.length}) · T4 ({TIER4_COUNTRY_LIST.length})
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-600">
                       100% live dynamic search per country (zero pre-loaded websites) across Class A, B, C &amp; D free public portals.
@@ -536,6 +542,28 @@ export default function HomePage() {
                   >
                     Tier-2 ({TIER2_COUNTRY_LIST.length})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setMarketTierFilter(3)}
+                    className={`rounded-md border px-2.5 py-1 font-semibold transition ${
+                      marketTierFilter === 3
+                        ? "border-amber-700 bg-amber-700 text-white"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Tier-3 ({TIER3_COUNTRY_LIST.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMarketTierFilter(4)}
+                    className={`rounded-md border px-2.5 py-1 font-semibold transition ${
+                      marketTierFilter === 4
+                        ? "border-emerald-700 bg-emerald-700 text-white"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Tier-4 ({TIER4_COUNTRY_LIST.length})
+                  </button>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -563,9 +591,13 @@ export default function HomePage() {
                               className={`rounded px-1 py-0.5 text-[10px] font-semibold ${
                                 isSelected
                                   ? "bg-blue-600 text-blue-50"
-                                  : pack.tier === 2
-                                    ? "bg-indigo-50 text-indigo-700"
-                                    : "bg-slate-100 text-slate-600"
+                                  : pack.tier === 4
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : pack.tier === 3
+                                      ? "bg-amber-50 text-amber-800"
+                                      : pack.tier === 2
+                                        ? "bg-indigo-50 text-indigo-700"
+                                        : "bg-slate-100 text-slate-600"
                               }`}
                             >
                               T{pack.tier}
@@ -727,6 +759,20 @@ export default function HomePage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setTier1QueueCodes(TIER3_COUNTRY_LIST.map((c) => c.code))}
+                      className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      All {TIER3_COUNTRY_LIST.length} Tier-3
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTier1QueueCodes(TIER4_COUNTRY_LIST.map((c) => c.code))}
+                      className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      All {TIER4_COUNTRY_LIST.length} Tier-4
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setTier1QueueCodes(ALL_COUNTRY_LIST.map((c) => c.code))}
                       className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                     >
@@ -797,7 +843,7 @@ export default function HomePage() {
                 {autoBatchResults.length > 0 && (
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                     <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                      Automated Tier-1 &amp; Tier-2 Live Search Results
+                      Automated Tier-1 to Tier-4 Live Search Results
                     </div>
                     <div className="divide-y divide-slate-200">
                       {autoBatchResults.map((row) => (

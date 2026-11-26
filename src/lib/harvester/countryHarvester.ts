@@ -845,6 +845,16 @@ const REGULATORY_TERMS_BY_HL: Record<string, string> = {
   pt: "Autoridade Tributária imposto faturação multa obrigação LGPD",
   pl: "KSeF urząd skarbowy podatek kara obowiązek księgowość",
   ko: "국세청 세금계산서 개인정보보호 과태료 의무화",
+  id: "pajak e-Faktur CoreTax UMKM regulasi denda wajib",
+  th: "กรมสรรพากร ภาษี e-Tax กฎหมาย คุ้มครองข้อมูล ปรับ",
+  vi: "thuế hóa đơn điện tử quy định xử phạt bắt buộc",
+  tr: "GİB e-fatura vergi KVKK ceza zorunluluk uyum",
+  ro: "ANAF e-Factura TVA amendă obligație conformitate",
+  cs: "finanční úřad DPH pokuta povinnost účetnictví GDPR",
+  el: "ΑΑΔΕ myDATA ΦΠΑ πρόστιμο υποχρέωση τιμολόγηση",
+  bn: "এনবিআর ভ্যাট ট্যাক্স জরিমানা আইন নিয়ম",
+  ar: "الضرائب الفاتورة الإلكترونية غرامة التزام قانون",
+  ne: "आन्तरिक राजस्व कर भ्याट जरिवाना नियम",
 };
 
 const STATS_TERMS_BY_HL: Record<string, string> = {
@@ -861,6 +871,16 @@ const STATS_TERMS_BY_HL: Record<string, string> = {
   pt: "estatísticas PME empresas relatório económico INE IBGE",
   pl: "statystyki GUS małe firmy raport gospodarczy",
   ko: "통계청 중소기업 경제 보고서 조사",
+  id: "BPS statistik UMKM ekonomi laporan pemerintah",
+  th: "สำนักงานสถิติแห่งชาติ เศรษฐกิจ SME รายงาน",
+  vi: "Tổng cục Thống kê doanh nghiệp vừa và nhỏ báo cáo",
+  tr: "TÜİK KOBİ ekonomi istatistik raporu",
+  ro: "INS statistici IMM raport economic România",
+  cs: "ČSÚ statistika podniky ekonomická zpráva",
+  el: "ΕΛΣΤΑΤ στατιστικά επιχειρήσεις οικονομική έκθεση",
+  bn: "বিবিএস অর্থনীতি ব্যবসা পরিসংখ্যান প্রতিবেদন",
+  ar: "الجهاز المركزي للإحصاء اقتصاد شركات تقرير",
+  ne: "तथ्याङ्क विभाग आर्थिक व्यवसाय प्रतिवेदन",
 };
 
 const WATCHDOG_TERMS_BY_HL: Record<string, string> = {
@@ -877,6 +897,16 @@ const WATCHDOG_TERMS_BY_HL: Record<string, string> = {
   pt: "consumidor reclamação DECO PROCON fraude alerta",
   pl: "konsument skarga UOKiK reklamacja ostrzeżenie",
   ko: "소비자원 불만 피해구제 환불 주의경보",
+  id: "konsumen keluhan YLKI BPKN penipuan pengaduan",
+  th: "สคบ ร้องเรียน ผู้บริโภค เตือนภัย โกง",
+  vi: "người tiêu dùng khiếu nại bảo vệ cảnh báo",
+  tr: "tüketici şikayet bakanlık dolandırıcılık uyarı",
+  ro: "ANPC protecția consumatorilor reclamație avertisment",
+  cs: "ČOI spotřebitel stížnost reklamace varování",
+  el: "συνήγορος καταναλωτή καταγγελία απάτη προειδοποίηση",
+  bn: "ভোক্তা অধিকার অভিযোগ প্রতারণা সতর্কতা",
+  ar: "حماية المستهلك شكوى بلاغ تحذير غش",
+  ne: "उपभोक्ता उजुरी ठगी चेतावनी",
 };
 
 const CIVIC_TERMS_BY_HL: Record<string, string> = {
@@ -893,6 +923,16 @@ const CIVIC_TERMS_BY_HL: Record<string, string> = {
   pt: "empreendedor PME startup provedor justiça petição",
   pl: "przedsiębiorca JDG startup rzecznik petycja",
   ko: "창업자 소상공인 스타트업 옴부즈만 국민청원",
+  id: "pengusaha UMKM startup ombudsman petisi",
+  th: "ผู้ประกอบการ สตาร์ทอัพ ผู้ตรวจการแผ่นดิน ร้องเรียน",
+  vi: "khởi nghiệp doanh nghiệp nhỏ kiến nghị thanh tra",
+  tr: "girişimci KOBİ startup kamu denetçiliği dilekçe",
+  ro: "antreprenor IMM startup avocatul poporului petiție",
+  cs: "podnikatel OSVČ startup ombudsman petice",
+  el: "επιχειρηματίας ΜΜΕ startup συνήγορος πολίτη",
+  bn: "উদ্যোক্তা এসএমই স্টার্টআপ ন্যায়পাল আবেদন",
+  ar: "رواد الأعمال شركات ناشئة شكاوى مبادرة",
+  ne: "उद्यमी स्टार्टअप व्यवसाय उजुरी",
 };
 
 function parseGoogleNewsRssItems(xml: string, limit = 12): Array<{
