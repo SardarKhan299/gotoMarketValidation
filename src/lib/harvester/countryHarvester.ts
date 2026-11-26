@@ -3,6 +3,12 @@ import {
   type CountryPackSeed,
 } from "@/db/seedCountryPacks";
 import { stripBracketPrefixes } from "@/lib/engine/problemCategories";
+import {
+  createFetchSession,
+  getActiveFetchSession,
+  isCloudflareWorkersRuntime,
+  runWithFetchSession,
+} from "@/lib/harvester/workersFetch";
 
 export type TargetPlatform = "Web / SaaS" | "Android" | "iOS";
 export type EvidenceClass = "A" | "B" | "C" | "D";
@@ -51,6 +57,7 @@ export interface HarvestResult {
   items: RawHarvestedItem[];
   queryLogs: ExecutedQueryLog[];
   liveSourceStats: LiveSourceStats;
+  fetchDiagnostics?: string;
 }
 
 const REQUEST_HEADERS = {
@@ -229,34 +236,44 @@ export function deriveDynamicThemeSlug(
 }
 
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 5500): Promise<T | null> {
+  const session = getActiveFetchSession();
+  if (session) {
+    return session.fetchJson<T>(url, { headers: REQUEST_HEADERS }, timeoutMs);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(url, {
       signal: controller.signal,
       headers: REQUEST_HEADERS,
     });
-    clearTimeout(timer);
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function fetchTextWithTimeout(url: string, timeoutMs = 5500): Promise<string | null> {
+  const session = getActiveFetchSession();
+  if (session) {
+    return session.fetchText(url, { headers: REQUEST_HEADERS }, timeoutMs);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(url, {
       signal: controller.signal,
       headers: REQUEST_HEADERS,
     });
-    clearTimeout(timer);
     if (!res.ok) return null;
     return await res.text();
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -287,21 +304,26 @@ async function fetchLiveAppleReviews(
 ): Promise<Omit<RawHarvestedItem, "evidenceCode">[]> {
   const results: Omit<RawHarvestedItem, "evidenceCode">[] = [];
   const cc = pack.appStoreCountryCode;
+  const onWorkers = isCloudflareWorkersRuntime();
   const searchTerms = customTopic?.trim()
     ? [customTopic.trim()]
-    : [
-        pack.nativePainQueries[0]?.split(/\s+/).slice(0, 3).join(" ") || "tax accounting invoice",
-        "finance tax invoice",
-      ];
+    : onWorkers
+      ? [pack.nativePainQueries[0]?.split(/\s+/).slice(0, 3).join(" ") || "tax accounting invoice"]
+      : [
+          pack.nativePainQueries[0]?.split(/\s+/).slice(0, 3).join(" ") || "tax accounting invoice",
+          "finance tax invoice",
+        ];
 
   const discoveredApps = new Map<string, { name: string; url: string }>();
 
   // 1A. Free Top Business, Finance & Productivity Apps in target country (no pre-loaded App IDs)
-  const genreFeeds = [
-    `https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=10/genre=6000/json`,
-    `https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=10/genre=6015/json`,
-    `https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=8/genre=6007/json`,
-  ];
+  const genreFeeds = onWorkers
+    ? [`https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=10/genre=6000/json`]
+    : [
+        `https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=10/genre=6000/json`,
+        `https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=10/genre=6015/json`,
+        `https://itunes.apple.com/${cc}/rss/topfreeapplications/limit=8/genre=6007/json`,
+      ];
 
   await Promise.all(
     genreFeeds.map(async (feedUrl) => {
@@ -363,7 +385,7 @@ async function fetchLiveAppleReviews(
   }
 
   // 1C. Live 1-3 star customer review mining on dynamically discovered country apps
-  const appIds = Array.from(discoveredApps.keys()).slice(0, 12);
+  const appIds = Array.from(discoveredApps.keys()).slice(0, onWorkers ? 3 : 12);
   await Promise.all(
     appIds.map(async (appId) => {
       const endpoint = `https://itunes.apple.com/${cc}/rss/customerreviews/page=1/id=${appId}/sortBy=mostRecent/json`;
@@ -461,6 +483,7 @@ async function fetchLiveAndroidStores(
     }>(fdroidSearchUrl, 5000),
   ]);
 
+  const maxPlayDetails = isCloudflareWorkersRuntime() ? 2 : 6;
   const packageIds = playHtml
     ? Array.from(
         new Set(
@@ -468,7 +491,7 @@ async function fetchLiveAndroidStores(
             (m) => m[1]
           )
         )
-      ).slice(0, 6)
+      ).slice(0, maxPlayDetails)
     : [];
 
   queryLogs.push({
@@ -1038,6 +1061,10 @@ async function fetchLiveStep1PortalsAndMacroContext(
   ];
 
   const wikidataTask = (async () => {
+    const activeSession = getActiveFetchSession();
+    if (isCloudflareWorkersRuntime() && activeSession && activeSession.remainingBudget() < 14) {
+      return;
+    }
     const discoveredIds = new Map<
       string,
       {
@@ -1651,53 +1678,68 @@ async function fetchLiveSerperResults(
   await Promise.all(
     plannedQueries.map(async (spec) => {
       let foundCount = 0;
-      try {
+      const serperInit: RequestInit = {
+        method: "POST",
+        headers: {
+          "X-API-KEY": serperApiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          q: spec.q,
+          gl: pack.gl,
+          hl: pack.hl,
+          num: 20,
+        }),
+      };
+      type SerperPayload = {
+        organic?: Array<{
+          title?: string;
+          link?: string;
+          snippet?: string;
+          date?: string;
+        }>;
+      };
+      let payload: SerperPayload | null = null;
+      const activeSession = getActiveFetchSession();
+      if (activeSession) {
+        payload = await activeSession.fetchJson<SerperPayload>(
+          "https://google.serper.dev/search",
+          serperInit,
+          5500
+        );
+      } else {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5500);
-        const res = await fetch("https://google.serper.dev/search", {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "X-API-KEY": serperApiKey,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            q: spec.q,
-            gl: pack.gl,
-            hl: pack.hl,
-            num: 20,
-          }),
-        });
-        clearTimeout(timer);
-
-        if (res.ok) {
-          const payload = (await res.json()) as {
-            organic?: Array<{
-              title?: string;
-              link?: string;
-              snippet?: string;
-              date?: string;
-            }>;
-          };
-          for (const hit of payload.organic ?? []) {
-            if (!hit.link || !hit.title) continue;
-            const excerpt = `${hit.title} — ${hit.snippet ?? ""}`.trim();
-            results.push({
-              platform: spec.platform,
-              evidenceClass: spec.evidenceClass,
-              themeSlug: deriveDynamicThemeSlug(excerpt, pack.code, customTopic),
-              sourceUrl: hit.link,
-              domainHost: extractHost(hit.link),
-              publishedDate: hit.date ?? new Date().toISOString().slice(0, 10),
-              nativeExcerpt: excerpt.slice(0, 420),
-              englishTranslation: excerpt.slice(0, 420),
-              hasHardForcingEvent: detectForcingEvent(excerpt),
-            });
-            foundCount++;
+        try {
+          const res = await fetch("https://google.serper.dev/search", {
+            ...serperInit,
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            payload = (await res.json()) as SerperPayload;
           }
+        } catch {
+          // Logged below with 0 count
+        } finally {
+          clearTimeout(timer);
         }
-      } catch {
-        // Logged below with 0 count
+      }
+
+      for (const hit of payload?.organic ?? []) {
+        if (!hit.link || !hit.title) continue;
+        const excerpt = `${hit.title} — ${hit.snippet ?? ""}`.trim();
+        results.push({
+          platform: spec.platform,
+          evidenceClass: spec.evidenceClass,
+          themeSlug: deriveDynamicThemeSlug(excerpt, pack.code, customTopic),
+          sourceUrl: hit.link,
+          domainHost: extractHost(hit.link),
+          publishedDate: hit.date ?? new Date().toISOString().slice(0, 10),
+          nativeExcerpt: excerpt.slice(0, 420),
+          englishTranslation: excerpt.slice(0, 420),
+          hasHardForcingEvent: detectForcingEvent(excerpt),
+        });
+        foundCount++;
       }
 
       queryLogs.push({
@@ -2272,8 +2314,13 @@ export async function harvestCountryEvidence(options: {
 
   const queryLogs: ExecutedQueryLog[] = [];
   const serperEnabled = isUsableApiKey(options.serperApiKey);
+  const workersMode = isCloudflareWorkersRuntime();
+  const fetchSession = createFetchSession({
+    maxRequests: workersMode ? 34 : 80,
+    maxConcurrent: workersMode ? 5 : 6,
+  });
 
-  const [
+  const {
     liveStep1AndMacro,
     liveSerper,
     liveReddit,
@@ -2284,22 +2331,46 @@ export async function harvestCountryEvidence(options: {
     liveOpenData,
     livePolicyAndPh,
     liveFrameworkEcosystem,
-  ] = await Promise.all([
-    fetchLiveStep1PortalsAndMacroContext(pack, selectedPlatforms, options.customTopic, queryLogs),
-    fetchLiveSerperResults(pack, options.serperApiKey, options.customTopic, selectedPlatforms, queryLogs),
-    fetchLiveRedditAndPullPush(pack, options.customTopic, selectedPlatforms, queryLogs),
-    selectedPlatforms.includes("iOS")
-      ? fetchLiveAppleReviews(pack, options.customTopic, queryLogs)
-      : Promise.resolve([]),
-    selectedPlatforms.includes("Android")
-      ? fetchLiveAndroidStores(pack, options.customTopic, queryLogs)
-      : Promise.resolve({ playItems: [], fdroidItems: [] }),
-    fetchLiveTechForums(pack, options.customTopic, selectedPlatforms, queryLogs),
-    fetchLiveCountryNewsAndGovPortals(pack, options.customTopic, queryLogs),
-    fetchLiveOpenDataStats(pack, options.customTopic, queryLogs),
-    fetchLivePolicyAndProductHunt(pack, selectedPlatforms, queryLogs),
-    fetchLiveFrameworkEcosystemPortals(pack, selectedPlatforms, options.customTopic, queryLogs),
-  ]);
+  } = await runWithFetchSession(fetchSession, async () => {
+    // Wave 1 (~12 subrequests): High-signal Class A, B, C & D core APIs first
+    const [serperRes, openDataRes, newsGovRes, techForumsRes] = await Promise.all([
+      fetchLiveSerperResults(pack, options.serperApiKey, options.customTopic, selectedPlatforms, queryLogs),
+      fetchLiveOpenDataStats(pack, options.customTopic, queryLogs),
+      fetchLiveCountryNewsAndGovPortals(pack, options.customTopic, queryLogs),
+      fetchLiveTechForums(pack, options.customTopic, selectedPlatforms, queryLogs),
+    ]);
+
+    // Wave 2 (~11 subrequests): Live mobile storefronts & community discussions
+    const [redditRes, appleRes, androidRes] = await Promise.all([
+      fetchLiveRedditAndPullPush(pack, options.customTopic, selectedPlatforms, queryLogs),
+      selectedPlatforms.includes("iOS")
+        ? fetchLiveAppleReviews(pack, options.customTopic, queryLogs)
+        : Promise.resolve([]),
+      selectedPlatforms.includes("Android")
+        ? fetchLiveAndroidStores(pack, options.customTopic, queryLogs)
+        : Promise.resolve({ playItems: [], fdroidItems: [] }),
+    ]);
+
+    // Wave 3 (remaining budget up to Workers cap): Step 1 portals, policy feeds & review directories
+    const [policyRes, step1Res, frameworkRes] = await Promise.all([
+      fetchLivePolicyAndProductHunt(pack, selectedPlatforms, queryLogs),
+      fetchLiveStep1PortalsAndMacroContext(pack, selectedPlatforms, options.customTopic, queryLogs),
+      fetchLiveFrameworkEcosystemPortals(pack, selectedPlatforms, options.customTopic, queryLogs),
+    ]);
+
+    return {
+      liveStep1AndMacro: step1Res,
+      liveSerper: serperRes,
+      liveReddit: redditRes,
+      liveApple: appleRes,
+      liveAndroid: androidRes,
+      liveTechForums: techForumsRes,
+      liveNewsAndGov: newsGovRes,
+      liveOpenData: openDataRes,
+      livePolicyAndPh: policyRes,
+      liveFrameworkEcosystem: frameworkRes,
+    };
+  });
 
   const balanced = balanceClassesAndCap(
     [
@@ -2331,6 +2402,15 @@ export async function harvestCountryEvidence(options: {
     classCounts[item.evidenceClass]++;
   }
 
+  const fetchDiagnostics = fetchSession.summarizeFailures();
+  if (finalItems.length === 0) {
+    console.warn("[countryHarvester] 0 live items collected", {
+      countryCode: pack.code,
+      workersMode,
+      stats: fetchSession.getStats(),
+    });
+  }
+
   return {
     countryPack: pack,
     items: finalItems,
@@ -2351,5 +2431,6 @@ export async function harvestCountryEvidence(options: {
       queriesExecuted: queryLogs.length,
       serperEnabled,
     },
+    fetchDiagnostics,
   };
 }

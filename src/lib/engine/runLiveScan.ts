@@ -120,7 +120,7 @@ export async function executeAndPersistLiveScan(options: {
         totalCollected: 0,
         top5Count: 0,
         liveSourceStats: harvested.liveSourceStats,
-        error: `Live search executed ${harvested.queryLogs.length} real endpoints for ${countryPack.name} but returned 0 live items (check outbound network connectivity or adjust search topic).`,
+        error: `Live search executed ${harvested.queryLogs.length} real endpoints for ${countryPack.name} but returned 0 live items (${harvested.fetchDiagnostics || "check outbound network connectivity or adjust search topic"}).`,
       };
     }
 

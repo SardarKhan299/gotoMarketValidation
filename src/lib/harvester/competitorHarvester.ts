@@ -1,6 +1,12 @@
 import { COUNTRY_PACK_SEEDS } from "@/db/seedCountryPacks";
 import type { EvaluatedCandidate } from "@/lib/engine/evaluateBatch";
 import type { ExecutedQueryLog, TargetPlatform } from "@/lib/harvester/countryHarvester";
+import {
+  createFetchSession,
+  getActiveFetchSession,
+  isCloudflareWorkersRuntime,
+  runWithFetchSession,
+} from "@/lib/harvester/workersFetch";
 
 export interface CompetitorAuditRecord {
   themeSlug: string;
@@ -28,20 +34,47 @@ function isUsableApiKey(val: string | undefined): val is string {
   );
 }
 
-async function fetchJsonSafe<T>(url: string, init?: RequestInit, timeoutMs = 5000): Promise<T | null> {
+async function fetchTextSafe(url: string, init?: RequestInit, timeoutMs = 5000): Promise<string | null> {
+  const mergedInit: RequestInit = {
+    ...init,
+    headers: { ...REQUEST_HEADERS, ...(init?.headers ?? {}) },
+  };
+  const session = getActiveFetchSession();
+  if (session) {
+    return session.fetchText(url, mergedInit, timeoutMs);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-      headers: { ...REQUEST_HEADERS, ...(init?.headers ?? {}) },
-    });
+    const res = await fetch(url, { ...mergedInit, signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch {
+    return null;
+  } finally {
     clearTimeout(timer);
+  }
+}
+
+async function fetchJsonSafe<T>(url: string, init?: RequestInit, timeoutMs = 5000): Promise<T | null> {
+  const mergedInit: RequestInit = {
+    ...init,
+    headers: { ...REQUEST_HEADERS, ...(init?.headers ?? {}) },
+  };
+  const session = getActiveFetchSession();
+  if (session) {
+    return session.fetchJson<T>(url, mergedInit, timeoutMs);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...mergedInit, signal: controller.signal });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -76,70 +109,74 @@ export async function harvestCompetitorsForTop5(options: {
   const competitorQueryLogs: ExecutedQueryLog[] = [];
   const pack = COUNTRY_PACK_SEEDS[options.countryCode.toUpperCase()];
   const appStoreCc = pack?.appStoreCountryCode ?? options.countryCode.toLowerCase();
+  const workersMode = isCloudflareWorkersRuntime();
+  const compSession = createFetchSession({
+    maxRequests: workersMode ? 10 : 35,
+    maxConcurrent: 4,
+  });
 
-  await Promise.all(
-    options.top5Candidates.map(async (candidate) => {
-      const keywords = buildSearchTerms(candidate.themeSlug, options.countryName);
-      const records: CompetitorAuditRecord[] = [];
-      const seenUrls = new Set<string>();
+  await runWithFetchSession(compSession, async () => {
+    await Promise.all(
+      options.top5Candidates.map(async (candidate) => {
+        const keywords = buildSearchTerms(candidate.themeSlug, options.countryName);
+        const records: CompetitorAuditRecord[] = [];
+        const seenUrls = new Set<string>();
 
-      const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
-        keywords
-      )}&country=${appStoreCc}&entity=software&limit=3`;
-      const playUrl = `https://play.google.com/store/search?q=${encodeURIComponent(
-        keywords
-      )}&c=apps&gl=${pack?.gl ?? options.countryCode.toLowerCase()}&hl=${pack?.hl ?? "en"}`;
-      const fdroidUrl = `https://search.f-droid.org/api/search_apps?q=${encodeURIComponent(keywords)}`;
-      const hnUrl = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(
-        `${keywords} alternative`
-      )}&tags=story&hitsPerPage=3`;
-      const ghUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(
-        keywords
-      )}&sort=stars&per_page=2`;
+        const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
+          keywords
+        )}&country=${appStoreCc}&entity=software&limit=3`;
+        const playUrl = `https://play.google.com/store/search?q=${encodeURIComponent(
+          keywords
+        )}&c=apps&gl=${pack?.gl ?? options.countryCode.toLowerCase()}&hl=${pack?.hl ?? "en"}`;
+        const fdroidUrl = `https://search.f-droid.org/api/search_apps?q=${encodeURIComponent(keywords)}`;
+        const hnUrl = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(
+          `${keywords} alternative`
+        )}&tags=story&hitsPerPage=3`;
+        const ghUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(
+          keywords
+        )}&sort=stars&per_page=2`;
 
-      const [itunesData, playHtml, fdroidData, hnData, ghData] = await Promise.all([
-        fetchJsonSafe<{
-          results?: Array<{
-            trackName?: string;
-            formattedPrice?: string;
-            averageUserRating?: number;
-            userRatingCount?: number;
-            trackViewUrl?: string;
-            sellerUrl?: string;
-          }>;
-        }>(itunesUrl),
-        (async () => {
-          try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 4500);
-            const r = await fetch(playUrl, { signal: controller.signal, headers: REQUEST_HEADERS });
-            clearTimeout(timer);
-            return r.ok ? await r.text() : null;
-          } catch {
-            return null;
-          }
-        })(),
-        fetchJsonSafe<{
-          apps?: Array<{ name?: string; summary?: string; url?: string }>;
-        }>(fdroidUrl),
-        fetchJsonSafe<{
-          hits?: Array<{
-            objectID?: string;
-            title?: string;
-            url?: string;
-            points?: number;
-            num_comments?: number;
-          }>;
-        }>(hnUrl),
-        fetchJsonSafe<{
-          items?: Array<{
-            full_name?: string;
-            description?: string;
-            html_url?: string;
-            stargazers_count?: number;
-          }>;
-        }>(ghUrl),
-      ]);
+        const wantIos = candidate.platforms.includes("iOS");
+        const wantAndroid = candidate.platforms.includes("Android");
+        const [itunesData, playHtml, fdroidData, hnData, ghData] = await Promise.all([
+          !workersMode || wantIos
+            ? fetchJsonSafe<{
+                results?: Array<{
+                  trackName?: string;
+                  formattedPrice?: string;
+                  averageUserRating?: number;
+                  userRatingCount?: number;
+                  trackViewUrl?: string;
+                  sellerUrl?: string;
+                }>;
+              }>(itunesUrl)
+            : Promise.resolve(null),
+          !workersMode ? fetchTextSafe(playUrl, undefined, 4500) : Promise.resolve(null),
+          !workersMode || wantAndroid
+            ? fetchJsonSafe<{
+                apps?: Array<{ name?: string; summary?: string; url?: string }>;
+              }>(fdroidUrl)
+            : Promise.resolve(null),
+          fetchJsonSafe<{
+            hits?: Array<{
+              objectID?: string;
+              title?: string;
+              url?: string;
+              points?: number;
+              num_comments?: number;
+            }>;
+          }>(hnUrl),
+          !workersMode
+            ? fetchJsonSafe<{
+                items?: Array<{
+                  full_name?: string;
+                  description?: string;
+                  html_url?: string;
+                  stargazers_count?: number;
+                }>;
+              }>(ghUrl)
+            : Promise.resolve(null),
+        ]);
 
       const playPkgIds = playHtml
         ? Array.from(
@@ -295,45 +332,37 @@ export async function harvestCompetitorsForTop5(options: {
       ];
 
       await Promise.all(
-        freeReviewFeeds.map(async (feed) => {
+        (workersMode ? [] : freeReviewFeeds).map(async (feed) => {
           const glCode = pack?.gl ?? options.countryCode.toLowerCase();
           const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(
             feed.q
           )}&hl=en&gl=${glCode}&ceid=${glCode}:en`;
           let feedCount = 0;
-          try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 4500);
-            const r = await fetch(rssUrl, { signal: controller.signal, headers: REQUEST_HEADERS });
-            clearTimeout(timer);
-            if (r.ok) {
-              const xml = await r.text();
-              const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-              for (const blk of blocks.slice(0, 2)) {
-                const title = (blk.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "")
-                  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-                  .replace(/<[^>]+>/g, "")
-                  .trim();
-                const link = (blk.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? "").trim();
-                const pubName = (blk.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ?? "")
-                  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-                  .trim();
-                if (!title || !/^https?:\/\//i.test(link) || seenUrls.has(link)) continue;
-                seenUrls.add(link);
-                records.push({
-                  themeSlug: candidate.themeSlug,
-                  incumbentName: (pubName || title).slice(0, 68),
-                  platform: feed.platform,
-                  pricingModel: feed.pricingModel,
-                  verifiedWeakness: title.slice(0, 210),
-                  competitorUrl: link,
-                  reviewSourceUrl: link,
-                });
-                feedCount++;
-              }
+          const xml = await fetchTextSafe(rssUrl, undefined, 4500);
+          if (xml) {
+            const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+            for (const blk of blocks.slice(0, 2)) {
+              const title = (blk.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "")
+                .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+                .replace(/<[^>]+>/g, "")
+                .trim();
+              const link = (blk.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? "").trim();
+              const pubName = (blk.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ?? "")
+                .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+                .trim();
+              if (!title || !/^https?:\/\//i.test(link) || seenUrls.has(link)) continue;
+              seenUrls.add(link);
+              records.push({
+                themeSlug: candidate.themeSlug,
+                incumbentName: (pubName || title).slice(0, 68),
+                platform: feed.platform,
+                pricingModel: feed.pricingModel,
+                verifiedWeakness: title.slice(0, 210),
+                competitorUrl: link,
+                reviewSourceUrl: link,
+              });
+              feedCount++;
             }
-          } catch {
-            // Logged below
           }
           competitorQueryLogs.push({
             platform: feed.platform,
@@ -391,9 +420,10 @@ export async function harvestCompetitorsForTop5(options: {
         });
       }
 
-      auditsByTheme[candidate.themeSlug] = records;
-    })
-  );
+        auditsByTheme[candidate.themeSlug] = records;
+      })
+    );
+  });
 
   return {
     auditsByTheme,
