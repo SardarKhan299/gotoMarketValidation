@@ -95,34 +95,48 @@ test("evaluateHarvestedBatch separates macro context clusters from product candi
       englishTranslation: "[Macro 1M · Immediate Economic & Social Strain] SME investment delayed",
       hasHardForcingEvent: true,
     },
-    ...["tax-filing-compliance", "invoice-automation", "subscription-cancellation"].flatMap(
-      (topic, tIdx): RawHarvestedItem[] => [
-        {
-          evidenceCode: `EVD-1${tIdx}1`,
-          platform: "Web / SaaS",
-          evidenceClass: "A",
-          themeSlug: `es-${topic}`,
-          sourceUrl: `https://reddit.com/r/es/comments/${tIdx}a`,
-          domainHost: "reddit.com",
-          publishedDate: "2026-11-21",
-          nativeExcerpt: `Verifactu fine and broken subscription billing fee issue ${topic}`,
-          englishTranslation: `Verifactu fine and broken subscription billing fee issue ${topic}`,
-          hasHardForcingEvent: true,
-        },
-        {
-          evidenceCode: `EVD-1${tIdx}2`,
-          platform: "iOS",
-          evidenceClass: "B",
-          themeSlug: `es-${topic}`,
-          sourceUrl: `https://apps.apple.com/es/app/id${100 + tIdx}`,
-          domainHost: "apps.apple.com",
-          publishedDate: "2026-11-22",
-          nativeExcerpt: `1★ mandatory AEAT deadline crash on invoice export ${topic}`,
-          englishTranslation: `1★ mandatory AEAT deadline crash on invoice export ${topic}`,
-          hasHardForcingEvent: true,
-        },
-      ]
-    ),
+    ...[
+      {
+        topic: "tax-filing-compliance",
+        webText: "Verifactu mandatory AEAT quarterly VAT tax deadline fine risk",
+        iosText: "1★ mandatory AEAT VAT export crash on tax return",
+      },
+      {
+        topic: "privacy-regulatory-audit",
+        webText: "GDPR privacy consent compliance fine from Spanish AEPD regulator",
+        iosText: "1★ cookie consent and GDPR data audit broken in mobile SDK",
+      },
+      {
+        topic: "subscription-billing-disputes",
+        webText: "Recurring subscription cancellation trap and overcharged annual renewal fee",
+        iosText: "1★ impossible subscription cancel flow and unexpected billing refund denial",
+      },
+    ].flatMap(({ topic, webText, iosText }, tIdx): RawHarvestedItem[] => [
+      {
+        evidenceCode: `EVD-1${tIdx}1`,
+        platform: "Web / SaaS",
+        evidenceClass: "A",
+        themeSlug: `es-${topic}`,
+        sourceUrl: `https://reddit.com/r/es/comments/${tIdx}a`,
+        domainHost: "reddit.com",
+        publishedDate: "2026-11-21",
+        nativeExcerpt: webText,
+        englishTranslation: webText,
+        hasHardForcingEvent: true,
+      },
+      {
+        evidenceCode: `EVD-1${tIdx}2`,
+        platform: "iOS",
+        evidenceClass: "B",
+        themeSlug: `es-${topic}`,
+        sourceUrl: `https://apps.apple.com/es/app/id${100 + tIdx}`,
+        domainHost: "apps.apple.com",
+        publishedDate: "2026-11-22",
+        nativeExcerpt: iosText,
+        englishTranslation: iosText,
+        hasHardForcingEvent: true,
+      },
+    ]),
   ];
 
   const res = await evaluateHarvestedBatch({

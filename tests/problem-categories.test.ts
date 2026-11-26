@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { classifyProblemCategory, PROBLEM_CATEGORIES } from "@/lib/engine/problemCategories";
 import { buildTransparencyAuditReport } from "@/lib/engine/auditReportBuilder";
-import { deriveDynamicThemeSlug, isVerifiedPublicUrl } from "@/lib/harvester/countryHarvester";
+import { evaluateHarvestedBatch } from "@/lib/engine/evaluateBatch";
+import {
+  deriveDynamicThemeSlug,
+  isVerifiedPublicUrl,
+  type RawHarvestedItem,
+} from "@/lib/harvester/countryHarvester";
 import type { EvidenceItemRow, QueryLogRow, ScanRow, Top5CandidateRow } from "@/db/schema";
 
 test("classifyProblemCategory assigns accurate categories and avoids false substring matches", () => {
@@ -209,4 +214,94 @@ test("buildTransparencyAuditReport populates categoryBreakdown, top5CandidateCat
   assert.ok(resultsUi.includes("Discovered Problem Categories"));
   assert.ok(resultsUi.includes("Real Problems Found in This Category"));
   assert.ok(resultsUi.includes('aria-label="Filter by category"'));
+});
+
+test("evaluateHarvestedBatch guarantees Top 5 opportunities never repeat the same category", async () => {
+  const clusters: Array<{
+    slug: string;
+    platform: "Web / SaaS" | "Android" | "iOS";
+    cls: "A" | "B";
+    text: string;
+    count: number;
+  }> = [
+    {
+      slug: "de-tax-filing-compliance",
+      platform: "Web / SaaS",
+      cls: "B",
+      text: "VAT quarterly filing deadline fine risk",
+      count: 6,
+    },
+    {
+      slug: "de-invoicing-e-billing",
+      platform: "Web / SaaS",
+      cls: "B",
+      text: "Mandatory E-Rechnung e-invoicing XML mismatch",
+      count: 5,
+    },
+    {
+      slug: "de-privacy-regulatory-audit",
+      platform: "Web / SaaS",
+      cls: "B",
+      text: "DSGVO GDPR data protection consent fine",
+      count: 4,
+    },
+    {
+      slug: "de-subscription-billing-disputes",
+      platform: "Web / SaaS",
+      cls: "A",
+      text: "Auto-renewal subscription cancel refund dispute",
+      count: 4,
+    },
+    {
+      slug: "de-mobile-app-auth-reliability",
+      platform: "iOS",
+      cls: "A",
+      text: "1-star crash on iOS login after latest update",
+      count: 3,
+    },
+    {
+      slug: "de-contractor-classification",
+      platform: "Web / SaaS",
+      cls: "A",
+      text: "Scheinselbständigkeit freelancer classification risk",
+      count: 3,
+    },
+  ];
+
+  const items: RawHarvestedItem[] = [];
+  let seq = 1;
+  for (const c of clusters) {
+    for (let i = 0; i < c.count; i++) {
+      items.push({
+        evidenceCode: `EVD-${String(seq++).padStart(3, "0")}`,
+        platform: c.platform,
+        evidenceClass: c.cls,
+        themeSlug: c.slug,
+        sourceUrl: `https://reddit.com/r/de/comments/${seq}/${c.slug}`,
+        domainHost: "reddit.com",
+        publishedDate: "2026-11-25",
+        nativeExcerpt: `${c.text} #${i}`,
+        englishTranslation: `${c.text} #${i}`,
+        hasHardForcingEvent: c.cls === "B",
+      });
+    }
+  }
+
+  const res = await evaluateHarvestedBatch({
+    countryCode: "DE",
+    countryName: "Germany",
+    items,
+  });
+
+  assert.equal(res.top5Candidates.length, 5);
+  const categoryIds = res.top5Candidates.map(
+    (c) =>
+      c.categoryId ??
+      classifyProblemCategory({ themeSlug: c.themeSlug, text: c.problemTitle }).id
+  );
+  assert.equal(
+    new Set(categoryIds).size,
+    res.top5Candidates.length,
+    `Top 5 must never repeat a category, got: ${categoryIds.join(", ")}`
+  );
 });

@@ -14,6 +14,9 @@ import {
   buildMarkdownAuditExport,
   buildTransparencyAuditReport,
 } from "@/lib/engine/auditReportBuilder";
+import { buildDynamicCandidateFromCluster } from "@/lib/engine/evaluateBatch";
+import { classifyProblemCategory } from "@/lib/engine/problemCategories";
+import type { EvidenceClass, RawHarvestedItem, TargetPlatform } from "@/lib/harvester/countryHarvester";
 
 export async function GET(
   request: Request,
@@ -48,6 +51,120 @@ export async function GET(
         .where(eq(top5Candidates.scanId, scanId))
         .orderBy(asc(top5Candidates.rank)),
     ]);
+
+    // Enforce zero category repeats in Top 5 even on older pre-existing saved scans
+    const parsePrimaryPlatform = (jsonStr: string) => {
+      try {
+        const arr = JSON.parse(jsonStr) as string[];
+        return arr[0] ?? "Web / SaaS";
+      } catch {
+        return "Web / SaaS";
+      }
+    };
+    const seenCats = new Set<string>();
+    const duplicateIndices: number[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      const cat = classifyProblemCategory({
+        themeSlug: c.themeSlug,
+        text: `${c.problemTitle} ${c.problemScenario}`,
+        platform: parsePrimaryPlatform(c.platformsJson),
+      });
+      if (seenCats.has(cat.id)) {
+        duplicateIndices.push(i);
+      } else {
+        seenCats.add(cat.id);
+      }
+    }
+
+    if (duplicateIndices.length > 0 && items.length > 0) {
+      const unusedCatBuckets = new Map<string, RawHarvestedItem[]>();
+      for (const item of items) {
+        const cat = classifyProblemCategory({
+          themeSlug: item.themeSlug,
+          text: item.englishTranslation ?? item.nativeExcerpt,
+          platform: item.platform,
+          evidenceClass: item.evidenceClass,
+        });
+        if (cat.id === "macro_trends" || seenCats.has(cat.id)) continue;
+        const arr = unusedCatBuckets.get(cat.id) ?? [];
+        arr.push({
+          evidenceCode: item.evidenceCode,
+          platform: item.platform as TargetPlatform,
+          evidenceClass: (item.evidenceClass === "E" ? "A" : item.evidenceClass) as EvidenceClass,
+          themeSlug: item.themeSlug ?? `${scan.countryCode.toLowerCase()}-${cat.id.replace(/_/g, "-")}`,
+          sourceUrl: item.sourceUrl,
+          domainHost: item.domainHost,
+          publishedDate: item.publishedDate ?? "",
+          nativeExcerpt: item.nativeExcerpt,
+          englishTranslation: item.englishTranslation ?? item.nativeExcerpt,
+          hasHardForcingEvent: Boolean(item.hasHardForcingEvent),
+        });
+        unusedCatBuckets.set(cat.id, arr);
+      }
+
+      const sortedReplacements = Array.from(unusedCatBuckets.entries()).sort(
+        (a, b) => b[1].length - a[1].length
+      );
+      let repCursor = 0;
+
+      for (const dupIdx of duplicateIndices) {
+        const dupCand = candidates[dupIdx];
+        const nextEntry = sortedReplacements[repCursor++];
+        if (!nextEntry) {
+          // If no unused category exists in the scan, drop the duplicate instead of repeating
+          await db.delete(top5Candidates).where(eq(top5Candidates.id, dupCand.id));
+          candidates[dupIdx] = null as unknown as typeof dupCand;
+          continue;
+        }
+        const [repCatId, repItems] = nextEntry;
+        seenCats.add(repCatId);
+        const repSlug = `${scan.countryCode.toLowerCase()}-${repCatId.replace(/_/g, "-")}`;
+        const synthesized = buildDynamicCandidateFromCluster(
+          repSlug,
+          repItems,
+          scan.countryCode,
+          scan.countryName
+        );
+        const updatedFields = {
+          themeSlug: synthesized.themeSlug,
+          problemTitle: synthesized.problemTitle,
+          platformsJson: JSON.stringify(synthesized.platforms),
+          persona: synthesized.persona,
+          problemScenario: synthesized.problemScenario,
+          currentAlternatives: synthesized.currentAlternatives,
+          valueProposition: synthesized.valueProposition,
+          painScore: synthesized.painScore,
+          wtpScore: synthesized.wtpScore,
+          frequencyScore: synthesized.frequencyScore,
+          whitespaceScore: synthesized.whitespaceScore,
+          organicScore: synthesized.organicScore,
+          urgencyScore: synthesized.urgencyScore,
+          finalScore: synthesized.finalScore,
+          verdict: synthesized.verdict,
+          killSwitchesJson: JSON.stringify(synthesized.killSwitches),
+          whyChooseJson: JSON.stringify(synthesized.whyChoose),
+          citedUrlsJson: JSON.stringify(synthesized.citedUrls),
+        };
+        await db
+          .update(top5Candidates)
+          .set(updatedFields)
+          .where(eq(top5Candidates.id, dupCand.id));
+        candidates[dupIdx] = { ...dupCand, ...updatedFields };
+      }
+
+      const compact = candidates
+        .filter(Boolean)
+        .sort((a, b) => b.finalScore - a.finalScore)
+        .map((c, idx) => ({ ...c, rank: idx + 1 }));
+      for (const c of compact) {
+        await db
+          .update(top5Candidates)
+          .set({ rank: c.rank })
+          .where(eq(top5Candidates.id, c.id));
+      }
+      candidates.splice(0, candidates.length, ...compact);
+    }
 
     const candidateIds = candidates.map((c) => c.id);
     const [audits, pages] =

@@ -149,7 +149,7 @@ function isUsableGeminiKey(key: string | undefined): key is string {
  * Builds candidate summary & objective evidence-driven factor scores purely from
  * the live harvested excerpts & domains (zero pre-calculated country templates).
  */
-function buildDynamicCandidateFromCluster(
+export function buildDynamicCandidateFromCluster(
   themeSlug: string,
   group: RawHarvestedItem[],
   countryCode: string,
@@ -409,7 +409,50 @@ export async function evaluateHarvestedBatch(options: {
   const productGroups = allGroups.filter(([slug]) => !isFoundationCluster(slug));
   const candidatePool = productGroups.length >= 3 ? productGroups : allGroups;
   const multiItemGroups = candidatePool.filter(([, group]) => group.length >= 2);
-  const validClusters = (multiItemGroups.length >= 3 ? multiItemGroups : candidatePool).slice(0, 8);
+  const prioritizedPool = multiItemGroups.length >= 3 ? multiItemGroups : candidatePool;
+
+  // Enforce unique categories at cluster level so Top 5 draws from distinct categories
+  const seenClusterCats = new Set<string>();
+  const validClusters: Array<[string, RawHarvestedItem[]]> = [];
+  for (const [slug, group] of prioritizedPool) {
+    const cat = classifyProblemCategory({
+      themeSlug: slug,
+      text: group.slice(0, 3).map((g) => g.englishTranslation).join(" "),
+      platform: group[0]?.platform ?? "Web / SaaS",
+      evidenceClass: group[0]?.evidenceClass ?? "A",
+    });
+    if (seenClusterCats.has(cat.id)) continue;
+    seenClusterCats.add(cat.id);
+    validClusters.push([slug, group]);
+    if (validClusters.length >= 12) break;
+  }
+
+  // If still fewer than 5 distinct categories, supplement from unused non-macro categories in scrubbedItems
+  if (validClusters.length < 5) {
+    const catBuckets = new Map<string, RawHarvestedItem[]>();
+    for (const item of scrubbedItems) {
+      if (isFoundationCluster(item.themeSlug || "")) continue;
+      const cat = classifyProblemCategory({
+        themeSlug: item.themeSlug,
+        text: item.englishTranslation,
+        platform: item.platform,
+        evidenceClass: item.evidenceClass,
+      });
+      if (cat.id === "macro_trends" || seenClusterCats.has(cat.id)) continue;
+      const arr = catBuckets.get(cat.id) ?? [];
+      arr.push(item);
+      catBuckets.set(cat.id, arr);
+    }
+    const sortedFallbackCats = Array.from(catBuckets.entries()).sort(
+      (a, b) => b[1].length - a[1].length
+    );
+    for (const [catId, grp] of sortedFallbackCats) {
+      if (validClusters.length >= 12) break;
+      const syntheticSlug = `${options.countryCode.toLowerCase()}-${catId.replace(/_/g, "-")}`;
+      seenClusterCats.add(catId);
+      validClusters.push([syntheticSlug, grp]);
+    }
+  }
 
   // Stage 3 Reduce: Use Gemini for Alex Cowan 4-Pillar synthesis when key is usable
   if (isUsableGeminiKey(options.geminiApiKey) && validClusters.length > 0) {
@@ -560,12 +603,25 @@ export async function evaluateHarvestedBatch(options: {
 
   scoredCandidates.sort((a, b) => b.finalScore - a.finalScore || b.evidenceCount - a.evidenceCount);
 
-  const top5Candidates: EvaluatedCandidate[] = scoredCandidates
-    .slice(0, 5)
-    .map((candidate, index) => ({
+  const seenFinalCategories = new Set<string>();
+  const top5Candidates: EvaluatedCandidate[] = [];
+  for (const candidate of scoredCandidates) {
+    const catKey =
+      candidate.categoryId ??
+      classifyProblemCategory({
+        themeSlug: candidate.themeSlug,
+        text: `${candidate.problemTitle} ${candidate.problemScenario}`,
+        platform: candidate.platforms[0] ?? "Web / SaaS",
+      }).id;
+    if (seenFinalCategories.has(catKey)) continue;
+    seenFinalCategories.add(catKey);
+    top5Candidates.push({
       ...candidate,
-      rank: index + 1,
-    }));
+      categoryId: catKey,
+      rank: top5Candidates.length + 1,
+    });
+    if (top5Candidates.length === 5) break;
+  }
 
   return {
     scrubbedItems,

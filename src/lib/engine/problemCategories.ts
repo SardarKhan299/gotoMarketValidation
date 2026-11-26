@@ -188,6 +188,8 @@ export function classifyProblemCategory(input: {
 
   // 8. Consumer Protection & Civic Portals
   if (
+    slug.includes("consumer-civic") ||
+    slug.includes("consumer-disputes-watchdogs") ||
     slug.endsWith("-consumer-complaints-watchdogs") ||
     slug.endsWith("-entrepreneur-civic-portals") ||
     /\b(ombudsman|watchdog|consumer complaint|consumer protection|trustpilot|scam|fraud|dispute resolution|petition|small business complaint)\b/i.test(
@@ -197,8 +199,14 @@ export function classifyProblemCategory(input: {
     return PROBLEM_CATEGORIES.consumer_civic;
   }
 
+  // Explicit SaaS / Dev Workflows slug check before platform fallback
+  if (slug.includes("saas-devtools") || slug.includes("saas-workflow")) {
+    return PROBLEM_CATEGORIES.saas_devtools;
+  }
+
   // 9. Mobile App & OS Reliability
   if (
+    slug.includes("mobile-reliability") ||
     slug.includes("mobile-app-auth") ||
     slug.includes("app-reliability") ||
     input.platform === "iOS" ||
