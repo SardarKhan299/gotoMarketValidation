@@ -197,7 +197,15 @@ export async function GET(
       });
 
       try {
-        const env = await getCloudflareEnv();
+        const env = (await getCloudflareEnv()) as unknown as {
+          EXPORTS_BUCKET?: {
+            put: (
+              key: string,
+              val: string,
+              opts?: { httpMetadata?: { contentType?: string } }
+            ) => Promise<unknown>;
+          };
+        };
         if (env.EXPORTS_BUCKET) {
           await env.EXPORTS_BUCKET.put(`reports/${scanId}.md`, md, {
             httpMetadata: { contentType: "text/markdown; charset=utf-8" },
@@ -219,7 +227,15 @@ export async function GET(
       const csv = buildCsvAuditExport(report);
 
       try {
-        const env = await getCloudflareEnv();
+        const env = (await getCloudflareEnv()) as unknown as {
+          EXPORTS_BUCKET?: {
+            put: (
+              key: string,
+              val: string,
+              opts?: { httpMetadata?: { contentType?: string } }
+            ) => Promise<unknown>;
+          };
+        };
         if (env.EXPORTS_BUCKET) {
           await env.EXPORTS_BUCKET.put(`reports/${scanId}.csv`, csv, {
             httpMetadata: { contentType: "text/csv; charset=utf-8" },

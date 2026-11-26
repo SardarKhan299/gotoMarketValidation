@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "dev": "next dev",
+    "build": "next build",
     "start": "next start",
     "test": "rm -rf .tmp-tests && ./node_modules/.bin/tsc -p tsconfig.test.json && node --test --require ./tests/register-alias.cjs .tmp-tests/tests/*.test.js && rm -rf .tmp-tests",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",

@@ -166,8 +166,8 @@ export default function ScanResultsPage() {
         }
         setData(json);
         void fetch(`/api/execution?scanId=${scanId}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((execJson: { trackers?: ExecutionTrackerRow[] } | null) => {
+          .then((r) => (r.ok ? (r.json() as Promise<{ trackers?: ExecutionTrackerRow[] }>) : null))
+          .then((execJson) => {
             if (execJson?.trackers) {
               const map: Record<string, ExecutionTrackerRow> = {};
               for (const tr of execJson.trackers) {

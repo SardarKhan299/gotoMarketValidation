@@ -11,26 +11,15 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "vars": {
+    "NEXT_PUBLIC_SITE_URL": "https://gtm-validation-engine.sardar-khan299.workers.dev"
+  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "gtm-engine-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "a420329f-c1e7-4609-9d6e-0b7ce29258cc",
       "migrations_dir": "drizzle"
     }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "EXPORTS_BUCKET",
-      "bucket_name": "gtm-audit-exports"
-    }
-  ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "SCAN_QUEUE",
-        "queue": "gtm-scan-queue"
-      }
-    ]
-  }
+  ]
 }

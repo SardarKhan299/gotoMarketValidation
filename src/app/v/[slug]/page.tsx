@@ -120,8 +120,8 @@ function HostedValidationLandingPageInner() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ slug, action: "record_visit" }),
           })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((vJson: { validationPage?: ValidationPageRow } | null) => {
+            .then((r) => (r.ok ? (r.json() as Promise<{ validationPage?: ValidationPageRow }>) : null))
+            .then((vJson) => {
               if (vJson?.validationPage) setPage(vJson.validationPage);
             })
             .catch(() => {});

@@ -163,13 +163,11 @@ CREATE TABLE IF NOT EXISTS execution_trackers (
 `;
 
 function createLocalNodeSqliteD1Adapter(): D1Database {
-  // Dynamically load built-in node:sqlite & node:fs for local dev/preview fallback
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const fs = require("node:fs") as typeof import("node:fs");
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const path = require("node:path") as typeof import("node:path");
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { DatabaseSync } = require("node:sqlite") as {
+  // Dynamically load built-in node:sqlite & node:fs only in local Node dev so Workers esbuild skips bundling node:sqlite
+  const nodeRequire = Function("m", "return require(m)") as (m: string) => unknown;
+  const fs = nodeRequire("node:fs") as typeof import("node:fs");
+  const path = nodeRequire("node:path") as typeof import("node:path");
+  const { DatabaseSync } = nodeRequire("node:sqlite") as {
     DatabaseSync: new (p: string) => {
       exec(sql: string): void;
       prepare(sql: string): {
@@ -232,17 +230,33 @@ function createLocalNodeSqliteD1Adapter(): D1Database {
         return {
           results: rows,
           success: true,
-          meta: { duration: 1 },
+          meta: {
+            duration: 1,
+            size_after: 0,
+            rows_read: rows.length,
+            rows_written: 0,
+            last_row_id: 0,
+            changed_db: false,
+            changes: 0,
+          },
         };
       },
       async run<T = unknown>() {
         const stmt = sqlite.prepare(query);
         const params = normalizeParams(boundValues);
-        stmt.run(...params);
+        const info = stmt.run(...params);
         return {
           results: [] as T[],
           success: true,
-          meta: { duration: 1 },
+          meta: {
+            duration: 1,
+            size_after: 0,
+            rows_read: 0,
+            rows_written: info.changes ?? 0,
+            last_row_id: Number(info.lastInsertRowid ?? 0),
+            changed_db: (info.changes ?? 0) > 0,
+            changes: info.changes ?? 0,
+          },
         };
       },
       async first<T = unknown>(colName?: string) {
@@ -265,7 +279,7 @@ function createLocalNodeSqliteD1Adapter(): D1Database {
         const rows = stmt.all(...params);
         return rows.map((r) => Object.values(r) as unknown as T);
       },
-    };
+    } as unknown as D1PreparedStatement;
   };
 
   return {
@@ -286,7 +300,7 @@ function createLocalNodeSqliteD1Adapter(): D1Database {
       sqlite.exec(query);
       return { count: 1, duration: 1 };
     },
-  };
+  } as unknown as D1Database;
 }
 
 /**
