@@ -2,6 +2,7 @@ import {
   resolveDynamicCountryPack,
   type CountryPackSeed,
 } from "@/db/seedCountryPacks";
+import { stripBracketPrefixes } from "@/lib/engine/problemCategories";
 
 export type TargetPlatform = "Web / SaaS" | "Android" | "iOS";
 export type EvidenceClass = "A" | "B" | "C" | "D";
@@ -65,6 +66,38 @@ function extractHost(url: string): string {
   }
 }
 
+export function isVerifiedPublicUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || !host.includes(".")) return false;
+    if (
+      host === "localhost" ||
+      host.startsWith("127.") ||
+      host.endsWith(".local") ||
+      host === "example.com" ||
+      host === "example.org" ||
+      host.includes("placeholder")
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isNoisyOffTopicThread(text: string, subreddit?: string): boolean {
+  const sub = (subreddit ?? "").toLowerCase();
+  if (/(galactictycoons|pokemon|minecraft|leagueoflegends|valorant|fortnite)/i.test(sub)) {
+    return true;
+  }
+  return /\b(lineageos|custom rom|twrp|bootloader|magisk|stock rom|rooting|flashable|display stopped working.*crack|streaks.*cracks)\b/i.test(
+    text
+  );
+}
+
 function isUsableApiKey(val: string | undefined): val is string {
   if (!val) return false;
   const trimmed = val.trim();
@@ -89,25 +122,32 @@ const STOP_WORDS = new Set([
   "class", "nbsp", "news", "google", "world", "bank", "government", "macro",
   "stat", "stats", "regulatory", "reference", "indicator", "storefront", "android",
   "reddit", "github", "wikipedia", "review", "reviews", "article", "articles",
+  "appfigures", "sensortower", "appfollow", "similarweb", "macrumors", "xdaforums",
+  "stackexchange", "stackoverflow", "indiehackers", "trustpilot", "capterra",
+  "alternativeto", "producthunt", "googleblog", "developer", "developers",
+  "apple", "play", "store", "iphone", "ios",
 ]);
 
 function detectForcingEvent(text: string): boolean {
-  return /\b(tax|vat|gst|hst|bas|ird|irs|hmrc|cra|ato|belastingdienst|skatteverket|altinn|iras|fta|gdpr|dsgvo|rgpd|hipaa|pipeda|pdpa|ndsg|ir35|wet\s*dba|e-?rechnung|verifactu|aeat|fatturazione|sdi|atcud|saf-?t|ksef|jpk_?vat|rksv|peppol|zatca|fatoora|cfdi|sat|lgpd|popia|sars|dpdp|invoice|invoicing|audit|fine|fines|penalty|penalties|mandatory|deadline|statutory|enforcement|boete|strafe|obligatoire|2025|2026|2027)\b|(インボイス制度|電子帳簿保存法|確定申告|消費税|罰則|義務化|法改正|軽減税率|税務調査|전자세금계산서|홈택스|개인정보보호법|부가세)/i.test(
-    text
+  const clean = stripBracketPrefixes(text);
+  return /\b(tax|vat|gst|hst|bas|ird|irs|hmrc|cra|ato|belastingdienst|skatteverket|altinn|iras|fta|gdpr|dsgvo|rgpd|hipaa|pipeda|pdpa|dpdp|ndsg|ir35|wet\s*dba|e-?rechnung|verifactu|aeat|fatturazione|sdi|atcud|saf-?t|ksef|jpk_?vat|rksv|peppol|zatca|fatoora|cfdi|sat|lgpd|popia|sars|invoice|invoicing|audit|fine|fines|penalty|penalties|mandatory|deadline|statutory|enforcement|boete|strafe|obligatoire|2025|2026|2027)\b|(インボイス制度|電子帳簿保存法|確定申告|消費税|罰則|義務化|法改正|軽減税率|税務調査|전자세금계산서|홈택스|개인정보보호법|부가세)/i.test(
+    clean
   );
 }
 
 /**
  * Dynamically groups live fetched evidence by real content & problem category
  * across all countries using unified parameter naming (`{cc}-{topic-slug}`).
+ * Exported for deterministic unit verification.
  */
-function deriveDynamicThemeSlug(
+export function deriveDynamicThemeSlug(
   text: string,
   countryCode: string,
   customTopic?: string
 ): string {
   const cc = countryCode.toLowerCase();
-  const lower = text.toLowerCase();
+  const cleanBody = stripBracketPrefixes(text);
+  const lower = cleanBody.toLowerCase();
 
   if (customTopic && customTopic.trim().length > 2) {
     const topicSlug = customTopic
@@ -117,13 +157,13 @@ function deriveDynamicThemeSlug(
       .replace(/^-+|-+$/g, "")
       .slice(0, 32);
     if (topicSlug) {
-      if (/(crash|bug|sync|freeze|login|error|slow|mobile|ios|android)/.test(lower)) {
+      if (/\b(crash|bug|sync|freeze|login|error|slow|mobile|ios|android)\b/.test(lower)) {
         return `${cc}-${topicSlug}-app-reliability`;
       }
-      if (/(price|pricing|expensive|fee|cost|subscription|billing)/.test(lower)) {
+      if (/\b(price|pricing|expensive|fee|cost|subscription|billing)\b/.test(lower)) {
         return `${cc}-${topicSlug}-pricing-friction`;
       }
-      if (/(tax|audit|compliance|gdpr|dsgvo|regulation|filing|report)/.test(lower)) {
+      if (/\b(tax|audit|compliance|gdpr|dsgvo|regulation|filing|report)\b/.test(lower)) {
         return `${cc}-${topicSlug}-compliance-gap`;
       }
       return `${cc}-${topicSlug}-workflow`;
@@ -131,14 +171,42 @@ function deriveDynamicThemeSlug(
   }
 
   const ruleClusters: Array<[RegExp, string]> = [
-    [/(e-?invoice|e-?rechnung|factur|invoicenow|peppol|qr-?rechnung|invoicing|receipt|インボイス|電子帳簿|請求書|領収書)/i, "invoicing-e-billing"],
-    [/(tax|vat|gst|hst|bas|irs|hmrc|cra|ato|skat|moms|belastingdienst|1099|uren|self-assess|確定申告|消費税|税務|納税|税金)/i, "tax-filing-compliance"],
-    [/(ir35|wet dba|scheinselbst|contractor|freelanc|zzp|sole trader|auto-entrepreneur|フリーランス|個人事業主)/i, "contractor-classification"],
-    [/(gdpr|dsgvo|rgpd|hipaa|pipeda|pdpa|ndsg|privacy|data protection|abmahnung|ico|個人情報保護|プライバシー)/i, "privacy-regulatory-audit"],
-    [/(bookkeep|accounting|payroll|cpf|stp|quickbooks|xero|fortnox|moneybird|spreadsheet|excel|会計|経理|給与|勤怠|確定)/i, "bookkeeping-payroll-ops"],
-    [/(subscription|cancel|auto-renewal|refund|billing|charge|opzeggen|kündigen|resiliation|解約|サブスク|返金)/i, "subscription-billing-disputes"],
-    [/(solar|energy|smart meter|saldering|teruglever|tariff|ev charger|utility|太陽光|電気料金|スマートメーター)/i, "energy-tariff-optimization"],
-    [/(crash|freeze|login|bankid|mitid|digid|sync|bug|1 star|broken|update failed|不具合|クラッシュ|ログイン|エラー)/i, "mobile-app-auth-reliability"],
+    [
+      /\b(e-?invoice|e-?invoicing|e-?rechnung|factur\w*|invoicenow|peppol|qr-?rechnung|invoicing|invoice|receipts?)\b|(インボイス|電子帳簿|請求書|領収書)/i,
+      "invoicing-e-billing",
+    ],
+    [
+      /\b(tax|taxes|vat|gst|hst|bas|irs|hmrc|cra|ato|skat|moms|belastingdienst|1099|uren|self-?assess\w*|btw|steuern)\b|(確定申告|消費税|税務|納税|税金)/i,
+      "tax-filing-compliance",
+    ],
+    [
+      /\b(ir35|wet\s*dba|scheinselbst\w*|contractor|freelanc\w*|zzp|sole trader|auto-?entrepreneur)\b|(フリーランス|個人事業主)/i,
+      "contractor-classification",
+    ],
+    [
+      /\b(gdpr|dsgvo|rgpd|hipaa|pipeda|pdpa|dpdp|ndsg|privacy|data protection|abmahnung|ico|eur-lex|policy center|review guidelines)\b|(個人情報保護|プライバシー)/i,
+      "privacy-regulatory-audit",
+    ],
+    [
+      /\b(bookkeep\w*|accounting|payroll|cpf|stp|quickbooks|xero|fortnox|moneybird|spreadsheet|excel|reconciliation)\b|(会計|経理|給与|勤怠)/i,
+      "bookkeeping-payroll-ops",
+    ],
+    [
+      /\b(subscription|cancel|cancellation|auto-?renewal|refund|billing|overcharge\w*|iap|pricing tier)\b|(解約|サブスク|返金)/i,
+      "subscription-billing-disputes",
+    ],
+    [
+      /\b(solar|energy tariff|smart meter|saldering|teruglever\w*|ev charger|utility|supply chain|shipping|freight|logistics)\b|(太陽光|電気料金|スマートメーター)/i,
+      "energy-tariff-optimization",
+    ],
+    [
+      /\b(crash|crashing|freeze|frozen|login fail\w*|bankid|mitid|digid|sync error|1-?star|2-?star|broken app|update failed)\b|(1★|2★|不具合|クラッシュ|ログイン|エラー)/i,
+      "mobile-app-auth-reliability",
+    ],
+    [
+      /\b(ombudsman|watchdog|consumer complaint|consumer protection|trustpilot|scam|fraud)\b/i,
+      "consumer-disputes-watchdogs",
+    ],
   ];
 
   for (const [pattern, slugSuffix] of ruleClusters) {
@@ -157,7 +225,7 @@ function deriveDynamicThemeSlug(
     return `${cc}-${uniqueWords.join("-")}`;
   }
 
-  return `${cc}-market-workflow-friction`;
+  return `${cc}-saas-workflow-automation`;
 }
 
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 5500): Promise<T | null> {
@@ -492,14 +560,14 @@ async function fetchLiveRedditAndPullPush(
   }> = [
     {
       endpoint: `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(
-        topic ? `${pack.name} ${topic}` : `${pack.name} tax OR invoice OR compliance OR software`
+        topic ? `(${pack.name}) AND (${topic})` : `(${pack.name}) AND (tax OR gst OR vat OR invoice OR compliance OR software)`
       )}&size=20`,
       domain: "reddit.com",
       platform: "Web / SaaS",
     },
     {
       endpoint: `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(
-        topic ? `${pack.name} ${topic} alternative` : `${pack.name} accounting OR payroll OR billing problem`
+        topic ? `(${pack.name}) AND (${topic}) AND (alternative OR issue)` : `(${pack.name}) AND (accounting OR payroll OR subscription OR billing OR spreadsheet)`
       )}&size=20`,
       domain: "reddit.com",
       platform: "Web / SaaS",
@@ -509,7 +577,7 @@ async function fetchLiveRedditAndPullPush(
   if (selectedPlatforms.includes("Android")) {
     tasks.push({
       endpoint: `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(
-        topic ? `${pack.name} ${topic} android` : `${pack.name} android app bug alternative`
+        topic ? `(${pack.name}) AND (${topic}) AND android` : `(${pack.name}) AND (android app) AND (bug OR crash OR alternative OR payment)`
       )}&size=15`,
       domain: "reddit.com",
       platform: "Android",
@@ -518,7 +586,7 @@ async function fetchLiveRedditAndPullPush(
   if (selectedPlatforms.includes("iOS")) {
     tasks.push({
       endpoint: `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(
-        topic ? `${pack.name} ${topic} ios` : `${pack.name} ios iphone app bug alternative`
+        topic ? `(${pack.name}) AND (${topic}) AND ios` : `(${pack.name}) AND (ios OR iphone app) AND (bug OR crash OR subscription OR alternative)`
       )}&size=15`,
       domain: "reddit.com",
       platform: "iOS",
@@ -546,6 +614,8 @@ async function fetchLiveRedditAndPullPush(
         }`
           .replace(/\s+/g, " ")
           .trim();
+        const sourceUrl = `https://www.reddit.com${post.permalink}`;
+        if (!isVerifiedPublicUrl(sourceUrl) || isNoisyOffTopicThread(text, post.subreddit)) continue;
         const createdDate = post.created_utc
           ? new Date(post.created_utc * 1000).toISOString().slice(0, 10)
           : new Date().toISOString().slice(0, 10);
@@ -1795,20 +1865,39 @@ async function fetchLiveFrameworkEcosystemPortals(
         if (body) {
           if (src.mode === "rss") {
             const blocks = body.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-            for (const block of blocks.slice(0, src.limit)) {
-              const titleRaw = block.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "";
-              const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? "";
-              const pubRaw = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? "";
-              const title = decodeHtmlOrXmlEntities(titleRaw);
-              const link = decodeHtmlOrXmlEntities(linkRaw).trim();
-              if (!title || !/^https?:\/\//i.test(link)) continue;
-              const excerpt = `[${src.domain}] ${title}`.slice(0, 420);
-              const dateMs = Date.parse(pubRaw);
+            const problemSignalRegex =
+              /\b(bug|crash|issue|battery|sync|app|problem|error|freeze|broken|privacy|fail|subscription|alternative|login|payment|backup|storage|update)\b/i;
+            const parsedForumItems = blocks
+              .map((block) => {
+                const titleRaw = block.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "";
+                const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? "";
+                const pubRaw = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? "";
+                const title = decodeHtmlOrXmlEntities(titleRaw);
+                const link = decodeHtmlOrXmlEntities(linkRaw).trim();
+                return { title, link, pubRaw };
+              })
+              .filter(
+                (item) =>
+                  item.title &&
+                  isVerifiedPublicUrl(item.link) &&
+                  !isNoisyOffTopicThread(item.title)
+              );
+            const prioritized = parsedForumItems.filter((item) =>
+              problemSignalRegex.test(item.title)
+            );
+            const chosenForumItems = (prioritized.length >= 2 ? prioritized : parsedForumItems).slice(
+              0,
+              src.limit
+            );
+
+            for (const item of chosenForumItems) {
+              const excerpt = `[${src.domain}] ${item.title}`.slice(0, 420);
+              const dateMs = Date.parse(item.pubRaw);
               results.push({
                 platform: src.platform,
                 evidenceClass: src.evidenceClass,
                 themeSlug: deriveDynamicThemeSlug(excerpt, pack.code, customTopic),
-                sourceUrl: link,
+                sourceUrl: item.link,
                 domainHost: src.domain,
                 publishedDate: !Number.isNaN(dateMs)
                   ? new Date(dateMs).toISOString().slice(0, 10)
@@ -2072,8 +2161,9 @@ function balanceClassesAndCap(
   };
 
   for (const item of allItems) {
-    if (!item.sourceUrl || seenUrls.has(item.sourceUrl)) continue;
+    if (!item.sourceUrl || !isVerifiedPublicUrl(item.sourceUrl) || seenUrls.has(item.sourceUrl)) continue;
     if (!selectedPlatforms.includes(item.platform)) continue;
+    if (isNoisyOffTopicThread(item.englishTranslation)) continue;
     const excerptKey = item.englishTranslation
       .toLowerCase()
       .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, "")

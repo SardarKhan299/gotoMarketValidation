@@ -116,6 +116,8 @@ export default function ScanResultsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState<string>("ALL");
   const [classFilter, setClassFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [selectedTab1Category, setSelectedTab1Category] = useState<string | null>(null);
   const [showNativeExcerpt, setShowNativeExcerpt] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -268,17 +270,19 @@ export default function ScanResultsPage() {
     return items.filter((item) => {
       if (platformFilter !== "ALL" && item.platform !== platformFilter) return false;
       if (classFilter !== "ALL" && item.evidenceClass !== classFilter) return false;
+      if (categoryFilter !== "ALL" && item.categoryId !== categoryFilter) return false;
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
         item.evidenceCode.toLowerCase().includes(q) ||
+        item.categoryLabel.toLowerCase().includes(q) ||
         item.englishSummary.toLowerCase().includes(q) ||
         item.nativeExcerpt.toLowerCase().includes(q) ||
         item.domainHost.toLowerCase().includes(q) ||
         (item.themeSlug ?? "").toLowerCase().includes(q)
       );
     });
-  }, [data, platformFilter, classFilter, searchQuery]);
+  }, [data, platformFilter, classFilter, categoryFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRegister.length / PAGE_SIZE));
   const paginatedRegister = useMemo(() => {
@@ -780,138 +784,294 @@ export default function ScanResultsPage() {
       )}
 
       {/* =====================================================================
-          TAB 1: TOP 5 OPPORTUNITIES (MASTER-DETAIL)
+          TAB 1: TOP 5 OPPORTUNITIES & CATEGORIZED PROBLEMS FOUND
          ===================================================================== */}
       {primaryTab === "opportunities" && activeCandidate && (
-        <div role="tabpanel" className="grid gap-6 lg:grid-cols-12">
-          {/* Left 4 Cols: Opportunity List */}
-          <div className="space-y-2.5 lg:col-span-4">
-            <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-              Ranked Opportunities (1–5)
-            </div>
-            {top5Candidates.map((cand) => {
-              const isSelected = cand.rank === activeCandidate.rank;
-              const econ = transparencyReport.top5MarketingEconomics?.[cand.id];
-              return (
-                <button
-                  key={cand.id}
-                  type="button"
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={() => setSelectedRank(cand.rank)}
-                  className={`min-h-[88px] w-full rounded-xl border p-4 text-left transition ${
-                    isSelected
-                      ? "border-blue-700 bg-white shadow-sm ring-1 ring-blue-700"
-                      : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+        <div role="tabpanel" className="space-y-6">
+          {/* Discovered Problem Categories Bar (Interactive on First Tab) */}
+          {transparencyReport.categoryBreakdown && transparencyReport.categoryBreakdown.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    Discovered Problem Categories ({transparencyReport.categoryBreakdown.length} Categories ·{" "}
+                    {transparencyReport.part1Breakdown.totalItems} Live Problems)
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    Click any category to inspect verified real problems and source URLs discovered for {scan.countryName}.
+                  </p>
+                </div>
+                {selectedTab1Category && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTab1Category(null)}
+                    className="inline-flex min-h-[32px] items-center rounded-md border border-slate-300 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Hide Category Preview
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {transparencyReport.categoryBreakdown.map((cat) => {
+                  const activeCat = selectedTab1Category === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      aria-pressed={activeCat}
+                      onClick={() =>
+                        setSelectedTab1Category((prev) => (prev === cat.id ? null : cat.id))
+                      }
+                      className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        activeCat
+                          ? "border-blue-700 bg-blue-700 text-white shadow-2xs"
+                          : `${cat.badgeClass} hover:opacity-90`
+                      }`}
+                    >
+                      <span>{cat.label}</span>
                       <span
-                        className={`inline-flex h-6 w-6 items-center justify-center rounded font-mono text-xs font-bold ${
-                          isSelected
-                            ? "bg-blue-700 text-white"
-                            : "bg-slate-100 text-slate-800"
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          activeCat ? "bg-blue-600 text-white" : "bg-white/80 text-slate-900"
                         }`}
                       >
-                        #{cand.rank}
+                        {cat.count} ({cat.percentage}%)
                       </span>
-                      <VerdictBadge verdict={cand.verdict} score={cand.finalScore} />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedTab1Category &&
+                (() => {
+                  const catObj = transparencyReport.categoryBreakdown.find(
+                    (c) => c.id === selectedTab1Category
+                  );
+                  if (!catObj) return null;
+                  return (
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${catObj.badgeClass}`}
+                            >
+                              {catObj.label}
+                            </span>
+                            <span className="font-mono text-[11px] font-semibold text-slate-700">
+                              {catObj.count} real problems · {catObj.verifiedUrlCount} verified URLs
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600">{catObj.description}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategoryFilter(catObj.id);
+                            setCurrentPage(1);
+                            setPrimaryTab("register");
+                          }}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-slate-50"
+                        >
+                          <span>View all {catObj.count} in Register</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+                        {catObj.sampleProblems.map((prob) => (
+                          <div
+                            key={prob.evidenceCode}
+                            className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                          >
+                            <div>
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-slate-900">{prob.evidenceCode}</span>
+                                  <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                                    Class {prob.evidenceClass}
+                                  </span>
+                                  <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">
+                                    {prob.platform}
+                                  </span>
+                                </div>
+                                <span className="text-slate-500">{prob.publishedDate}</span>
+                              </div>
+                              <p className="mt-1.5 leading-relaxed text-slate-800 line-clamp-3">
+                                {prob.englishSummary}
+                              </p>
+                            </div>
+                            <div className="mt-2 border-t border-slate-100 pt-2">
+                              <a
+                                href={prob.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-blue-700 hover:underline"
+                              >
+                                <span className="truncate max-w-[260px]">{prob.domainHost}</span>
+                                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+            </div>
+          )}
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Left 4 Cols: Opportunity List */}
+            <div className="space-y-2.5 lg:col-span-4">
+              <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                Ranked Opportunities (1–5)
+              </div>
+              {top5Candidates.map((cand) => {
+                const isSelected = cand.rank === activeCandidate.rank;
+                const econ = transparencyReport.top5MarketingEconomics?.[cand.id];
+                const catMap = transparencyReport.top5CandidateCategories?.[cand.id];
+                return (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    aria-current={isSelected ? "true" : undefined}
+                    onClick={() => setSelectedRank(cand.rank)}
+                    className={`min-h-[88px] w-full rounded-xl border p-4 text-left transition ${
+                      isSelected
+                        ? "border-blue-700 bg-white shadow-sm ring-1 ring-blue-700"
+                        : "border-slate-200 bg-white/80 hover:border-slate-300 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex h-6 w-6 items-center justify-center rounded font-mono text-xs font-bold ${
+                            isSelected
+                              ? "bg-blue-700 text-white"
+                              : "bg-slate-100 text-slate-800"
+                          }`}
+                        >
+                          #{cand.rank}
+                        </span>
+                        <VerdictBadge verdict={cand.verdict} score={cand.finalScore} />
+                      </div>
+                      {econ && (
+                        <span className="font-mono text-[11px] font-semibold text-slate-700">
+                          {econ.targetMonthlyArpu}
+                        </span>
+                      )}
+                    </div>
+                    {catMap && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${catMap.categoryBadgeClass}`}
+                        >
+                          {catMap.categoryLabel}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500">
+                          {catMap.matchedProblemsCount} problems
+                        </span>
+                      </div>
+                    )}
+                    <div className="mt-2 text-xs font-semibold leading-snug text-slate-900">
+                      {cand.problemTitle}
                     </div>
                     {econ && (
-                      <span className="font-mono text-[11px] font-semibold text-slate-700">
-                        {econ.targetMonthlyArpu}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2.5 text-xs font-semibold leading-snug text-slate-900">
-                    {cand.problemTitle}
-                  </div>
-                  {econ && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 font-mono text-[11px] text-slate-600">
-                      <span>CAC {econ.blendedCac}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>LTV:CAC {econ.ltvToCacRatio}:1</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        iOS {econ.mobileAppInstallEconomics.iosCpi.replace(" / install", "")}
-                      </span>
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right 8 Cols: Detail Workspace */}
-          <div className="lg:col-span-8">
-            {(() => {
-              let platforms: string[] = [];
-              let killSwitches: string[] = [];
-              let whyChoose: WhyChooseBreakdown = {
-                forcingEvent: "",
-                financialStakes: "",
-                provenSpend: "",
-                zeroCacChannel: "",
-                antiFeatureExcluded: "",
-              };
-              let citedUrls: string[] = [];
-
-              try {
-                platforms = JSON.parse(activeCandidate.platformsJson);
-              } catch {
-                platforms = ["Web / SaaS"];
-              }
-              try {
-                killSwitches = JSON.parse(activeCandidate.killSwitchesJson);
-              } catch {
-                killSwitches = [];
-              }
-              try {
-                whyChoose = JSON.parse(activeCandidate.whyChooseJson);
-              } catch {
-                // ignore
-              }
-              try {
-                citedUrls = JSON.parse(activeCandidate.citedUrlsJson);
-              } catch {
-                citedUrls = [];
-              }
-
-              const candidateAudits = competitorAudits.filter(
-                (a) => a.candidateId === activeCandidate.id
-              );
-              const existingValPage = data.validationPages.find(
-                (p) => p.candidateId === activeCandidate.id
-              );
-              const econ =
-                transparencyReport.top5MarketingEconomics?.[activeCandidate.id];
-
-              return (
-                <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
-                  <div className="border-b border-slate-200 p-6">
-                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-white">
-                            Rank #{activeCandidate.rank}
-                          </span>
-                          <VerdictBadge
-                            verdict={activeCandidate.verdict}
-                            score={activeCandidate.finalScore}
-                          />
-                          {platforms.map((p) => (
-                            <span
-                              key={p}
-                              className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                            >
-                              {p}
-                            </span>
-                          ))}
-                        </div>
-                        <h2 className="text-lg font-semibold text-slate-900">
-                          {activeCandidate.problemTitle}
-                        </h2>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 font-mono text-[11px] text-slate-600">
+                        <span>CAC {econ.blendedCac}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>LTV:CAC {econ.ltvToCacRatio}:1</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          iOS {econ.mobileAppInstallEconomics.iosCpi.replace(" / install", "")}
+                        </span>
                       </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right 8 Cols: Detail Workspace */}
+            <div className="lg:col-span-8">
+              {(() => {
+                let platforms: string[] = [];
+                let killSwitches: string[] = [];
+                let whyChoose: WhyChooseBreakdown = {
+                  forcingEvent: "",
+                  financialStakes: "",
+                  provenSpend: "",
+                  zeroCacChannel: "",
+                  antiFeatureExcluded: "",
+                };
+                let citedUrls: string[] = [];
+
+                try {
+                  platforms = JSON.parse(activeCandidate.platformsJson);
+                } catch {
+                  platforms = ["Web / SaaS"];
+                }
+                try {
+                  killSwitches = JSON.parse(activeCandidate.killSwitchesJson);
+                } catch {
+                  killSwitches = [];
+                }
+                try {
+                  whyChoose = JSON.parse(activeCandidate.whyChooseJson);
+                } catch {
+                  // ignore
+                }
+                try {
+                  citedUrls = JSON.parse(activeCandidate.citedUrlsJson);
+                } catch {
+                  citedUrls = [];
+                }
+
+                const candidateAudits = competitorAudits.filter(
+                  (a) => a.candidateId === activeCandidate.id
+                );
+                const existingValPage = data.validationPages.find(
+                  (p) => p.candidateId === activeCandidate.id
+                );
+                const econ =
+                  transparencyReport.top5MarketingEconomics?.[activeCandidate.id];
+                const candCategoryMap =
+                  transparencyReport.top5CandidateCategories?.[activeCandidate.id];
+
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
+                    <div className="border-b border-slate-200 p-6">
+                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                              Rank #{activeCandidate.rank}
+                            </span>
+                            <VerdictBadge
+                              verdict={activeCandidate.verdict}
+                              score={activeCandidate.finalScore}
+                            />
+                            {candCategoryMap && (
+                              <span
+                                className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${candCategoryMap.categoryBadgeClass}`}
+                              >
+                                {candCategoryMap.categoryLabel}
+                              </span>
+                            )}
+                            {platforms.map((p) => (
+                              <span
+                                key={p}
+                                className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                              >
+                                {p}
+                              </span>
+                            ))}
+                          </div>
+                          <h2 className="text-lg font-semibold text-slate-900">
+                            {activeCandidate.problemTitle}
+                          </h2>
+                        </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {existingValPage && (
@@ -1176,6 +1336,83 @@ export default function ScanResultsPage() {
                                 </div>
                               </div>
                             )}
+                          </div>
+                        )}
+
+                        {candCategoryMap && candCategoryMap.matchedProblems.length > 0 && (
+                          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="text-xs font-semibold uppercase tracking-wide text-slate-800">
+                                  Real Problems Found in This Category ({candCategoryMap.matchedProblemsCount} Matched)
+                                </div>
+                                <div className="mt-0.5 text-[11px] text-slate-600">
+                                  Direct real complaints, regulatory triggers &amp; user pain with verified source URLs.
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCategoryFilter(candCategoryMap.categoryId);
+                                  setCurrentPage(1);
+                                  setPrimaryTab("register");
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-blue-700 hover:bg-slate-50"
+                              >
+                                <span>Filter Register by Category</span>
+                                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            <div className="space-y-2">
+                              {candCategoryMap.matchedProblems.map((prob) => (
+                                <div
+                                  key={prob.evidenceCode}
+                                  className="rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-mono font-bold text-slate-900">
+                                        {prob.evidenceCode}
+                                      </span>
+                                      <span
+                                        className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${prob.categoryBadgeClass}`}
+                                      >
+                                        {prob.categoryLabel}
+                                      </span>
+                                      <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+                                        Class {prob.evidenceClass} · {prob.platform}
+                                      </span>
+                                    </div>
+                                    <span className="font-mono text-[10px] text-slate-500">
+                                      {prob.publishedDate}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1.5 leading-relaxed text-slate-800">
+                                    {prob.englishSummary}
+                                  </p>
+                                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                                    <a
+                                      href={prob.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-blue-700 hover:underline"
+                                    >
+                                      <span>{prob.domainHost}</span>
+                                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    </a>
+                                    <a
+                                      href={prob.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="max-w-[320px] truncate font-mono text-[10px] text-slate-500 hover:text-blue-700 hover:underline"
+                                    >
+                                      {prob.sourceUrl}
+                                    </a>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1520,6 +1757,7 @@ export default function ScanResultsPage() {
                 </div>
               );
             })()}
+            </div>
           </div>
         </div>
       )}
@@ -1704,6 +1942,23 @@ export default function ScanResultsPage() {
               </select>
 
               <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800"
+              >
+                <option value="ALL">All Categories</option>
+                {(transparencyReport.categoryBreakdown ?? []).map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label} ({cat.count})
+                  </option>
+                ))}
+              </select>
+
+              <select
                 aria-label="Filter by evidence class"
                 value={classFilter}
                 onChange={(e) => {
@@ -1778,7 +2033,7 @@ export default function ScanResultsPage() {
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
                 <tr>
                   <th className="px-4 py-3">Code</th>
-                  <th className="px-3 py-3">Concept / Persona</th>
+                  <th className="px-3 py-3">Category &amp; Concept / Persona</th>
                   <th className="px-3 py-3">Platform</th>
                   <th className="px-3 py-3">Class</th>
                   <th className="px-4 py-3">Summary, Workaround &amp; Business Idea</th>
@@ -1791,8 +2046,13 @@ export default function ScanResultsPage() {
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-slate-900">
                       {item.evidenceCode}
                     </td>
-                    <td className="max-w-[200px] px-3 py-3 text-[11px]">
-                      <div className="font-mono font-semibold text-blue-800 truncate">{item.conceptId}</div>
+                    <td className="max-w-[220px] px-3 py-3 text-[11px]">
+                      <span
+                        className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${item.categoryBadgeClass}`}
+                      >
+                        {item.categoryShortLabel}
+                      </span>
+                      <div className="mt-1 font-mono font-semibold text-blue-800 truncate">{item.conceptId}</div>
                       <div className="mt-0.5 text-slate-600 line-clamp-2">{item.persona}</div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-slate-700">

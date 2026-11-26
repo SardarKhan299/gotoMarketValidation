@@ -11,6 +11,10 @@ import {
   type MarketCostBenchmark,
   type ProductMarketingEconomics,
 } from "@/lib/engine/marketingEconomics";
+import {
+  classifyProblemCategory,
+  type ProblemCategoryId,
+} from "@/lib/engine/problemCategories";
 
 export interface Step1PortalEntry {
   name: string;
@@ -66,9 +70,47 @@ export interface MasterKpiRow {
   passed: boolean | null;
 }
 
+export interface CategorySampleProblem {
+  evidenceCode: string;
+  categoryId: ProblemCategoryId;
+  categoryLabel: string;
+  categoryBadgeClass: string;
+  platform: string;
+  evidenceClass: string;
+  domainHost: string;
+  sourceUrl: string;
+  publishedDate: string | null;
+  englishSummary: string;
+  hasHardForcingEvent: boolean;
+}
+
+export interface CategoryBreakdownEntry {
+  id: ProblemCategoryId;
+  label: string;
+  shortLabel: string;
+  badgeClass: string;
+  description: string;
+  count: number;
+  percentage: number;
+  verifiedUrlCount: number;
+  topDomains: string[];
+  sampleProblems: CategorySampleProblem[];
+}
+
+export interface CandidateCategoryMapping {
+  categoryId: ProblemCategoryId;
+  categoryLabel: string;
+  categoryShortLabel: string;
+  categoryBadgeClass: string;
+  matchedProblemsCount: number;
+  matchedProblems: CategorySampleProblem[];
+}
+
 export interface TransparencyAuditReport {
   marketCostBenchmark: MarketCostBenchmark;
   top5MarketingEconomics: Record<string, ProductMarketingEconomics>;
+  categoryBreakdown: CategoryBreakdownEntry[];
+  top5CandidateCategories: Record<string, CandidateCategoryMapping>;
   step1Foundation: Step1FoundationSummary;
   phase1ExitGate: {
     totalItems: number;
@@ -108,6 +150,10 @@ export interface TransparencyAuditReport {
     platform: string;
     evidenceClass: string;
     themeSlug: string | null;
+    categoryId: ProblemCategoryId;
+    categoryLabel: string;
+    categoryShortLabel: string;
+    categoryBadgeClass: string;
     persona: string;
     impactWorkaround: string;
     businessIdea: string;
@@ -565,9 +611,179 @@ export function buildTransparencyAuditReport(input: {
     },
   ];
 
+  const classifiedRegister = input.evidenceItems.map((item) => {
+    const mappedCand = item.themeSlug ? candidateBySlug.get(item.themeSlug) : undefined;
+    const summary = item.englishTranslation ?? item.nativeExcerpt;
+    const cat = classifyProblemCategory({
+      themeSlug: item.themeSlug,
+      text: summary,
+      platform: item.platform,
+      evidenceClass: item.evidenceClass,
+    });
+    const slugReadable = (item.themeSlug ?? `${input.scan.countryCode.toLowerCase()}-market-pain`)
+      .replace(/^[a-z]{2}-/, "")
+      .replace(/-/g, " ");
+    return {
+      evidenceCode: item.evidenceCode,
+      conceptId: mappedCand ? `CPT-${mappedCand.rank} (${mappedCand.themeSlug})` : item.themeSlug ?? "UNMAPPED",
+      platform: item.platform,
+      evidenceClass: item.evidenceClass,
+      themeSlug: item.themeSlug,
+      categoryId: cat.id,
+      categoryLabel: cat.label,
+      categoryShortLabel: cat.shortLabel,
+      categoryBadgeClass: cat.badgeClass,
+      persona: mappedCand
+        ? mappedCand.persona.slice(0, 96)
+        : `${input.scan.countryName} ${item.platform} user/operator`,
+      impactWorkaround: mappedCand
+        ? mappedCand.currentAlternatives.slice(0, 110)
+        : item.hasHardForcingEvent
+          ? "Manual compliance spreadsheet / regulatory penalty exposure"
+          : `Friction workaround reported on ${item.domainHost}`,
+      businessIdea: mappedCand
+        ? mappedCand.valueProposition.slice(0, 115)
+        : `Single-workflow ${input.scan.countryCode} automation for ${slugReadable}`,
+      englishSummary: summary,
+      nativeExcerpt: item.nativeExcerpt,
+      sourceUrl: item.sourceUrl,
+      domainHost: item.domainHost,
+      publishedDate: item.publishedDate,
+      hasHardForcingEvent: Boolean(item.hasHardForcingEvent),
+    };
+  });
+
+  const catGroupMap = new Map<
+    ProblemCategoryId,
+    {
+      meta: ReturnType<typeof classifyProblemCategory>;
+      items: typeof classifiedRegister;
+      domains: Map<string, number>;
+      verifiedUrls: Set<string>;
+    }
+  >();
+
+  for (const row of classifiedRegister) {
+    const existing = catGroupMap.get(row.categoryId);
+    const meta = classifyProblemCategory({
+      themeSlug: row.themeSlug,
+      text: row.englishSummary,
+      platform: row.platform,
+      evidenceClass: row.evidenceClass,
+    });
+    if (!existing) {
+      const domains = new Map<string, number>([[row.domainHost, 1]]);
+      const verifiedUrls = new Set<string>();
+      if (/^https?:\/\//i.test(row.sourceUrl)) verifiedUrls.add(row.sourceUrl);
+      catGroupMap.set(row.categoryId, { meta, items: [row], domains, verifiedUrls });
+    } else {
+      existing.items.push(row);
+      existing.domains.set(row.domainHost, (existing.domains.get(row.domainHost) ?? 0) + 1);
+      if (/^https?:\/\//i.test(row.sourceUrl)) existing.verifiedUrls.add(row.sourceUrl);
+    }
+  }
+
+  const categoryBreakdown: CategoryBreakdownEntry[] = Array.from(catGroupMap.values())
+    .map((grp) => {
+      const topDomains = Array.from(grp.domains.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([host]) => host);
+      const sortedSamples = [...grp.items].sort((a, b) => {
+        const scoreClass = (cls: string) => (cls === "A" ? 4 : cls === "B" ? 3 : cls === "D" ? 2 : 1);
+        return scoreClass(b.evidenceClass) - scoreClass(a.evidenceClass);
+      });
+      return {
+        id: grp.meta.id,
+        label: grp.meta.label,
+        shortLabel: grp.meta.shortLabel,
+        badgeClass: grp.meta.badgeClass,
+        description: grp.meta.description,
+        count: grp.items.length,
+        percentage: pct(grp.items.length),
+        verifiedUrlCount: grp.verifiedUrls.size,
+        topDomains,
+        sampleProblems: sortedSamples.slice(0, 8).map((s) => ({
+          evidenceCode: s.evidenceCode,
+          categoryId: s.categoryId,
+          categoryLabel: s.categoryLabel,
+          categoryBadgeClass: s.categoryBadgeClass,
+          platform: s.platform,
+          evidenceClass: s.evidenceClass,
+          domainHost: s.domainHost,
+          sourceUrl: s.sourceUrl,
+          publishedDate: s.publishedDate,
+          englishSummary: s.englishSummary,
+          hasHardForcingEvent: s.hasHardForcingEvent,
+        })),
+      };
+    })
+    .sort((a, b) => b.count - a.count);
+
+  const top5CandidateCategories: Record<string, CandidateCategoryMapping> = {};
+  for (const cand of input.top5Candidates) {
+    const exactSlugMatches = classifiedRegister.filter((r) => r.themeSlug === cand.themeSlug);
+    const catMeta = classifyProblemCategory({
+      themeSlug: cand.themeSlug,
+      text: `${cand.problemTitle} ${cand.problemScenario}`,
+      platform: (() => {
+        try {
+          const plats = JSON.parse(cand.platformsJson) as string[];
+          return plats[0] ?? "Web / SaaS";
+        } catch {
+          return "Web / SaaS";
+        }
+      })(),
+      evidenceClass: exactSlugMatches[0]?.evidenceClass ?? "A",
+    });
+    const sameCategoryFallback =
+      exactSlugMatches.length >= 3
+        ? exactSlugMatches
+        : [
+            ...exactSlugMatches,
+            ...classifiedRegister.filter(
+              (r) => r.categoryId === catMeta.id && r.themeSlug !== cand.themeSlug
+            ),
+          ];
+    const citedSet = (() => {
+      try {
+        return new Set(JSON.parse(cand.citedUrlsJson) as string[]);
+      } catch {
+        return new Set<string>();
+      }
+    })();
+    const matched = (sameCategoryFallback.length > 0
+      ? sameCategoryFallback
+      : classifiedRegister.filter((r) => citedSet.has(r.sourceUrl))
+    ).slice(0, 12);
+
+    top5CandidateCategories[cand.id] = {
+      categoryId: catMeta.id,
+      categoryLabel: catMeta.label,
+      categoryShortLabel: catMeta.shortLabel,
+      categoryBadgeClass: catMeta.badgeClass,
+      matchedProblemsCount: sameCategoryFallback.length || matched.length,
+      matchedProblems: matched.map((m) => ({
+        evidenceCode: m.evidenceCode,
+        categoryId: m.categoryId,
+        categoryLabel: m.categoryLabel,
+        categoryBadgeClass: m.categoryBadgeClass,
+        platform: m.platform,
+        evidenceClass: m.evidenceClass,
+        domainHost: m.domainHost,
+        sourceUrl: m.sourceUrl,
+        publishedDate: m.publishedDate,
+        englishSummary: m.englishSummary,
+        hasHardForcingEvent: m.hasHardForcingEvent,
+      })),
+    };
+  }
+
   return {
     marketCostBenchmark,
     top5MarketingEconomics,
+    categoryBreakdown,
+    top5CandidateCategories,
     step1Foundation,
     phase1ExitGate: {
       totalItems,
@@ -607,37 +823,7 @@ export function buildTransparencyAuditReport(input: {
       })),
       matrix,
     },
-    part2ProblemRegister: input.evidenceItems.map((item) => {
-      const mappedCand = item.themeSlug ? candidateBySlug.get(item.themeSlug) : undefined;
-      const summary = item.englishTranslation ?? item.nativeExcerpt;
-      const slugReadable = (item.themeSlug ?? `${input.scan.countryCode.toLowerCase()}-market-pain`)
-        .replace(/^[a-z]{2}-/, "")
-        .replace(/-/g, " ");
-      return {
-        evidenceCode: item.evidenceCode,
-        conceptId: mappedCand ? `CPT-${mappedCand.rank} (${mappedCand.themeSlug})` : item.themeSlug ?? "UNMAPPED",
-        platform: item.platform,
-        evidenceClass: item.evidenceClass,
-        themeSlug: item.themeSlug,
-        persona: mappedCand
-          ? mappedCand.persona.slice(0, 96)
-          : `${input.scan.countryName} ${item.platform} user/operator`,
-        impactWorkaround: mappedCand
-          ? mappedCand.currentAlternatives.slice(0, 110)
-          : item.hasHardForcingEvent
-            ? "Manual compliance spreadsheet / regulatory penalty exposure"
-            : `Friction workaround reported on ${item.domainHost}`,
-        businessIdea: mappedCand
-          ? mappedCand.valueProposition.slice(0, 115)
-          : `Single-workflow ${input.scan.countryCode} automation for ${slugReadable}`,
-        englishSummary: summary,
-        nativeExcerpt: item.nativeExcerpt,
-        sourceUrl: item.sourceUrl,
-        domainHost: item.domainHost,
-        publishedDate: item.publishedDate,
-        hasHardForcingEvent: Boolean(item.hasHardForcingEvent),
-      };
-    }),
+    part2ProblemRegister: classifiedRegister,
     part3ExecutedQueries: input.queryLogs.map((q) => ({
       id: q.id,
       platform: q.platform,
@@ -800,12 +986,12 @@ export function buildMarkdownAuditExport(input: {
   lines.push("");
 
   lines.push(`### 2. Searchable 150–200 Problem Register`);
-  lines.push(`| Code | Platform | Class | English Summary | Source URL |`);
-  lines.push(`| --- | --- | --- | --- | --- |`);
+  lines.push(`| Code | Category | Platform | Class | English Summary | Source URL |`);
+  lines.push(`| --- | --- | --- | --- | --- | --- |`);
   for (const item of input.report.part2ProblemRegister) {
     const safeSummary = item.englishSummary.replace(/\|/g, "/").replace(/\n/g, " ");
     lines.push(
-      `| ${item.evidenceCode} | ${item.platform} | Class ${item.evidenceClass} | ${safeSummary} | ${item.sourceUrl} |`
+      `| ${item.evidenceCode} | ${item.categoryLabel} | ${item.platform} | Class ${item.evidenceClass} | ${safeSummary} | ${item.sourceUrl} |`
     );
   }
   lines.push("");
@@ -848,6 +1034,7 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
   const rows = [
     [
       "Evidence Code",
+      "Category",
       "Concept ID",
       "Platform",
       "Class",
@@ -868,6 +1055,7 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
     rows.push(
       [
         escapeCsv(item.evidenceCode),
+        escapeCsv(item.categoryLabel),
         escapeCsv(item.conceptId),
         escapeCsv(item.platform),
         escapeCsv(item.evidenceClass),

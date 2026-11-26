@@ -1,5 +1,10 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
+import {
+  classifyProblemCategory,
+  stripBracketPrefixes,
+  type ProblemCategoryId,
+} from "@/lib/engine/problemCategories";
 import type { RawHarvestedItem, TargetPlatform } from "@/lib/harvester/countryHarvester";
 
 export interface AntiFeatureChecklist {
@@ -22,11 +27,15 @@ export interface WhyChooseBreakdown {
   ideoViability?: string;
   verificationAudit?: string;
   antiFeatureChecklist?: AntiFeatureChecklist;
+  categoryId?: ProblemCategoryId;
+  categoryLabel?: string;
 }
 
 export interface EvaluatedCandidate {
   rank: number;
   themeSlug: string;
+  categoryId?: ProblemCategoryId;
+  categoryLabel?: string;
   problemTitle: string;
   platforms: TargetPlatform[];
   persona: string;
@@ -162,8 +171,15 @@ function buildDynamicCandidateFromCluster(
 
   const sampleQuotes = group
     .slice(0, 3)
-    .map((g) => g.englishTranslation.replace(/\s+/g, " ").slice(0, 140))
+    .map((g) => stripBracketPrefixes(g.englishTranslation).replace(/\s+/g, " ").slice(0, 140))
     .join(" | ");
+
+  const catMeta = classifyProblemCategory({
+    themeSlug,
+    text: sampleQuotes || cleanWords,
+    platform: platforms[0] ?? "Web / SaaS",
+    evidenceClass: group[0]?.evidenceClass ?? "A",
+  });
 
   const allText = group.map((g) => g.englishTranslation).join(" ");
   const triggersLegalLiability = /\b(give legal advice|diagnose medical|prescribe|unlicensed representation)\b/i.test(
@@ -192,6 +208,8 @@ function buildDynamicCandidateFromCluster(
 
   return {
     themeSlug,
+    categoryId: catMeta.id,
+    categoryLabel: catMeta.label,
     problemTitle: `${countryName} (${countryCode}) Live Signal: ${cleanWords}`,
     platforms: platforms.length > 0 ? platforms : ["Web / SaaS"],
     persona: `${countryName} active users & operators discussing "${cleanWords}" across ${domains.join(", ")} (Screener: Verified recent pain in ${group.length} live sources).`,
@@ -212,6 +230,8 @@ function buildDynamicCandidateFromCluster(
     verdict: scoreOut.verdict,
     killSwitches: scoreOut.killSwitches,
     whyChoose: {
+      categoryId: catMeta.id,
+      categoryLabel: catMeta.label,
       forcingEvent:
         forcingItems.length > 0
           ? `${forcingItems.length} live sources cite deadlines, statutory rules, or enforcement pressure in ${countryName}.`
