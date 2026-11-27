@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -20,14 +21,6 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ScanJobItemRow, ScanJobRow, ScanRow } from "@/db/schema";
-import {
-  ALL_CAPABILITY_MARKETS,
-  INPUT_CONSTRAINTS,
-  isSupportedCountryCode,
-  MARKET_CAPABILITY_BY_CODE,
-  SUPPORTED_PLATFORMS,
-  type SupportedPlatform,
-} from "@/lib/capabilities/markets";
 import type { WorkspaceRole } from "@/lib/security/session";
 import { useI18n } from "@/lib/i18n/LanguageContext";
 import {
@@ -41,12 +34,57 @@ import {
   PartialDataBanner,
   PermissionDeniedState,
 } from "@/components/ui/StateViews";
-import { BenchmarksTable } from "@/components/workspace/BenchmarksTable";
-import { CountrySelector } from "@/components/workspace/CountrySelector";
 import { JobProgressCard } from "@/components/workspace/JobProgressCard";
-import { MarketInspectorPanel } from "@/components/workspace/MarketInspectorPanel";
-import { ReportsAndSharesView } from "@/components/workspace/ReportsAndSharesView";
-import { WorkspaceSettingsView } from "@/components/workspace/WorkspaceSettingsView";
+
+const SUPPORTED_PLATFORMS_UI = ["Web / SaaS", "Android", "iOS"] as const;
+type SupportedPlatform = (typeof SUPPORTED_PLATFORMS_UI)[number];
+
+const UI_CONSTRAINTS = {
+  maxTopicLength: 120,
+  maxCustomerLength: 120,
+  maxObjectiveLength: 200,
+  maxIdempotencyKeyLength: 80,
+} as const;
+
+const CountrySelector = dynamic(
+  () =>
+    import("@/components/workspace/CountrySelector").then(
+      (m) => m.CountrySelector
+    ),
+  { loading: () => <LoadingState label="Loading 50-country selector..." rows={3} /> }
+);
+
+const MarketInspectorPanel = dynamic(
+  () =>
+    import("@/components/workspace/MarketInspectorPanel").then(
+      (m) => m.MarketInspectorPanel
+    ),
+  { loading: () => <LoadingState label="Loading market inspector..." rows={3} /> }
+);
+
+const BenchmarksTable = dynamic(
+  () =>
+    import("@/components/workspace/BenchmarksTable").then(
+      (m) => m.BenchmarksTable
+    ),
+  { loading: () => <LoadingState label="Loading 50-country benchmarks..." rows={4} /> }
+);
+
+const ReportsAndSharesView = dynamic(
+  () =>
+    import("@/components/workspace/ReportsAndSharesView").then(
+      (m) => m.ReportsAndSharesView
+    ),
+  { loading: () => <LoadingState label="Loading reports & share links..." rows={3} /> }
+);
+
+const WorkspaceSettingsView = dynamic(
+  () =>
+    import("@/components/workspace/WorkspaceSettingsView").then(
+      (m) => m.WorkspaceSettingsView
+    ),
+  { loading: () => <LoadingState label="Loading workspace settings..." rows={2} /> }
+);
 
 export type WorkspaceSection =
   | "overview"
@@ -64,6 +102,7 @@ interface WorkspaceDashboardProps {
   initialLoadError: string | null;
   initialSection: WorkspaceSection;
   initialCountryCode?: string;
+  totalSupportedMarkets: number;
 }
 
 export function WorkspaceDashboard({
@@ -74,6 +113,7 @@ export function WorkspaceDashboard({
   initialLoadError,
   initialSection,
   initialCountryCode,
+  totalSupportedMarkets,
 }: WorkspaceDashboardProps) {
   const router = useRouter();
   const { t } = useI18n();
@@ -88,7 +128,7 @@ export function WorkspaceDashboard({
 
   // Guided 3-step research creation state
   const defaultCountry =
-    initialCountryCode && isSupportedCountryCode(initialCountryCode)
+    initialCountryCode && /^[A-Z]{2,3}$/i.test(initialCountryCode)
       ? initialCountryCode.toUpperCase()
       : "US";
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(
@@ -186,7 +226,7 @@ export function WorkspaceDashboard({
   }, [initialSection]);
 
   useEffect(() => {
-    if (initialCountryCode && isSupportedCountryCode(initialCountryCode)) {
+    if (initialCountryCode && /^[A-Z]{2,3}$/i.test(initialCountryCode)) {
       const code = initialCountryCode.toUpperCase();
       setSelectedCountries([code]);
       setInspectorCountry(code);
@@ -212,7 +252,7 @@ export function WorkspaceDashboard({
   };
 
   const selectAllPlatforms = () => {
-    setSelectedPlatforms([...SUPPORTED_PLATFORMS]);
+    setSelectedPlatforms([...SUPPORTED_PLATFORMS_UI]);
   };
 
   const driveDurableJobSteps = useCallback(
@@ -325,7 +365,7 @@ export function WorkspaceDashboard({
 
     const idempotencyKey = `req_${workspaceId}_${selectedCountries.join("-")}_${draftNonce}`.slice(
       0,
-      INPUT_CONSTRAINTS.maxIdempotencyKeyLength
+      UI_CONSTRAINTS.maxIdempotencyKeyLength
     );
 
     try {
@@ -534,7 +574,7 @@ export function WorkspaceDashboard({
                 {listError ? "—" : distinctScannedMarketsCount}
                 <span className="text-sm font-normal text-slate-500">
                   {" "}
-                  / {ALL_CAPABILITY_MARKETS.length}
+                  / {totalSupportedMarkets}
                 </span>
               </dd>
               <div className="mt-1 text-[11px] text-slate-500">
@@ -738,14 +778,14 @@ export function WorkspaceDashboard({
                       <input
                         id="research-topic-input"
                         type="text"
-                        maxLength={INPUT_CONSTRAINTS.maxTopicLength}
+                        maxLength={UI_CONSTRAINTS.maxTopicLength}
                         value={customTopic}
                         onChange={(e) => setCustomTopic(e.target.value)}
                         placeholder="e.g. e-invoicing compliance, clinic scheduling, contractor payroll"
                         className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-500 focus:border-blue-700 focus:outline-none"
                       />
                       <p className="mt-1 text-[11px] text-slate-500">
-                        Max {INPUT_CONSTRAINTS.maxTopicLength} characters ({customTopic.length}/{INPUT_CONSTRAINTS.maxTopicLength}).
+                        Max {UI_CONSTRAINTS.maxTopicLength} characters ({customTopic.length}/{UI_CONSTRAINTS.maxTopicLength}).
                       </p>
                     </div>
 
@@ -760,7 +800,7 @@ export function WorkspaceDashboard({
                         <input
                           id="target-customer-input"
                           type="text"
-                          maxLength={INPUT_CONSTRAINTS.maxCustomerLength}
+                          maxLength={UI_CONSTRAINTS.maxCustomerLength}
                           value={targetCustomer}
                           onChange={(e) => setTargetCustomer(e.target.value)}
                           placeholder="e.g. Freelancers, 5–50 seat agencies, dental clinics"
@@ -778,7 +818,7 @@ export function WorkspaceDashboard({
                         <input
                           id="research-objective-input"
                           type="text"
-                          maxLength={INPUT_CONSTRAINTS.maxObjectiveLength}
+                          maxLength={UI_CONSTRAINTS.maxObjectiveLength}
                           value={objective}
                           onChange={(e) => setObjective(e.target.value)}
                           placeholder="e.g. Compare DACH vs Benelux compliance pain"
@@ -833,7 +873,7 @@ export function WorkspaceDashboard({
                         <button
                           type="button"
                           onClick={selectAllPlatforms}
-                          disabled={selectedPlatforms.length === SUPPORTED_PLATFORMS.length}
+                          disabled={selectedPlatforms.length === SUPPORTED_PLATFORMS_UI.length}
                           className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:text-slate-400"
                         >
                           Select all
@@ -841,7 +881,7 @@ export function WorkspaceDashboard({
                       </div>
 
                       <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
-                        {SUPPORTED_PLATFORMS.map((platform) => {
+                        {SUPPORTED_PLATFORMS_UI.map((platform) => {
                           const active = selectedPlatforms.includes(platform);
                           return (
                             <button
@@ -906,12 +946,7 @@ export function WorkspaceDashboard({
                         <dt className="font-medium text-slate-600">Selected markets ({selectedCountries.length})</dt>
                         <dd className="mt-1 font-mono font-semibold text-slate-900">
                           {selectedCountries.length > 0
-                            ? selectedCountries
-                                .map(
-                                  (c) =>
-                                    `${MARKET_CAPABILITY_BY_CODE[c]?.name ?? c} (${c})`
-                                )
-                                .join(", ")
+                            ? selectedCountries.join(", ")
                             : "None selected"}
                         </dd>
                       </div>

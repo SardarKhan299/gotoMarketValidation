@@ -8,7 +8,13 @@ import {
   TIER4_COUNTRY_LIST,
   type CountryPackSeed,
 } from "@/db/seedCountryPacks";
-import { isCloudflareWorkersRuntime } from "@/lib/harvester/workersFetch";
+
+function detectWorkersRuntime(): boolean {
+  if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") {
+    return true;
+  }
+  return typeof (globalThis as Record<string, unknown>).WebSocketPair !== "undefined";
+}
 
 export const SUPPORTED_PLATFORMS = ["Web / SaaS", "Android", "iOS"] as const;
 export type SupportedPlatform = (typeof SUPPORTED_PLATFORMS)[number];
@@ -88,9 +94,10 @@ export function getCapabilitySummary(options?: {
   serperConfigured?: boolean;
   stripeConfigured?: boolean;
 }) {
-  const onWorkers = isCloudflareWorkersRuntime();
+  const onWorkers = detectWorkersRuntime();
   return {
     totalSupportedMarkets: ALL_CAPABILITY_MARKETS.length,
+    scoringMethodologyVersion: "1.0.0",
     tierCounts: {
       tier1: TIER1_COUNTRY_LIST.length,
       tier2: TIER2_COUNTRY_LIST.length,

@@ -1,0 +1,75 @@
+# Deployment & Rollback Runbook — GTM Validation Engine
+
+**Production Worker:** `gtm-validation-engine`  
+**Production URL:** `https://gtm-validation-engine.sardar-khan299.workers.dev`  
+**Last Live Production Version ID (Prior to Pending Deploy):** `46824ed5-240b-46b4-a288-0d9bb145a0db`
+
+---
+
+## 1. Pre-Deployment Checklist
+
+1. **Type Check & Automated Suite:**
+   ```bash
+   ./node_modules/.bin/tsc --noEmit
+   npm test
+   ```
+2. **Build Next.js + OpenNext Bundle:**
+   ```bash
+   NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS="--use-bundled-ca" ./node_modules/.bin/opennextjs-cloudflare build
+   ```
+3. **Preview / Dry-Run Verification:**
+   ```bash
+   ./node_modules/.bin/wrangler deploy --dry-run
+   ```
+   Or local preview server:
+   ```bash
+   npm run preview
+   ```
+4. **Database Backup & Additive Migration (`0005_production_foundations.sql`):**
+   - Capture D1 Time Travel bookmark & SQL export (`docs/backup-and-recovery.md`).
+   - Apply additive migration `drizzle/0005_production_foundations.sql`:
+     ```bash
+     ./node_modules/.bin/wrangler d1 migrations apply gtm-engine-db --remote
+     ```
+5. **Verify Secrets (Optional / Production Hardening):**
+   ```bash
+   ./node_modules/.bin/wrangler secret put WORKSPACE_AUTH_SECRET
+   # Optional integrations:
+   # ./node_modules/.bin/wrangler secret put GEMINI_API_KEY
+   # ./node_modules/.bin/wrangler secret put SERPER_API_KEY
+   # ./node_modules/.bin/wrangler secret put STRIPE_SECRET_KEY
+   # ./node_modules/.bin/wrangler secret put STRIPE_WEBHOOK_SECRET
+   ```
+
+---
+
+## 2. Production Deployment Command (Requires Explicit Authorization)
+
+```bash
+./node_modules/.bin/wrangler deploy
+```
+
+### Post-Deploy Smoke Checks
+Verify HTTP `200` across:
+- `/` (verify `Saved Scans` SSR count matches `/api/scans` count — zero `0` flash)
+- `/api/capabilities` (`totalSupportedMarkets: 50`)
+- `/api/scans` (`tier1Countries: 16`, `tier2Countries: 12`, `tier3Countries: 12`, `tier4Countries: 10`, existing scans intact)
+- `/markets` & `/markets/netherlands-saas-market-validation`
+- `/api/openapi.json`, `/privacy`, `/terms`, `/sitemap.xml` (confirm zero `/results/` URLs in `sitemap.xml`)
+
+---
+
+## 3. Immediate Rollback Instructions
+
+### 3.1 Worker Code Rollback (< 30 Seconds)
+List recent deployed Worker versions and roll back traffic immediately to the previous known-good version (`46824ed5-240b-46b4-a288-0d9bb145a0db`):
+```bash
+./node_modules/.bin/wrangler deployments list
+./node_modules/.bin/wrangler rollback 46824ed5-240b-46b4-a288-0d9bb145a0db --message "Rollback to pre-redesign Worker version"
+```
+
+### 3.2 Database Rollback (Only if Required)
+Because `drizzle/0005_production_foundations.sql` is strictly additive (new nullable/defaulted columns and new tables `scan_jobs`, `scan_job_items`, `workspace_shares`, `security_audit_events`, `rate_limit_buckets`), rolling back the Worker code to `46824ed5-240b-46b4-a288-0d9bb145a0db` continues to work without dropping columns or losing new scans. If a point-in-time DB rollback is ever required, run:
+```bash
+./node_modules/.bin/wrangler d1 time-travel restore gtm-engine-db --bookmark=<PRE_DEPLOY_BOOKMARK>
+```

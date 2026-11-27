@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Languages } from "lucide-react";
-import { ALL_COUNTRY_LIST } from "@/db/seedCountryPacks";
+import { SUPPORTED_MARKETS_COUNT } from "@/lib/capabilities/constants";
 import { LanguageProvider, useI18n } from "@/lib/i18n/LanguageContext";
 import { LANGUAGE_OPTIONS, type SupportedLang } from "@/lib/i18n/translations";
 import { AnalyticsTracker } from "@/components/AnalyticsTracker";
@@ -62,7 +62,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
-                Market Intelligence ({ALL_COUNTRY_LIST.length})
+                Market Intelligence ({SUPPORTED_MARKETS_COUNT})
               </Link>
             </nav>
           </div>
@@ -115,7 +115,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <span className="font-semibold text-slate-800">{t.appTitle}</span>
             <span className="text-slate-400" aria-hidden="true">·</span>
             <Link href="/markets" className="font-medium text-blue-700 hover:underline">
-              {ALL_COUNTRY_LIST.length} Tier-1 to Tier-4 Markets
+              {SUPPORTED_MARKETS_COUNT} Tier-1 to Tier-4 Markets
             </Link>
             <span className="text-slate-400" aria-hidden="true">·</span>
             <Link

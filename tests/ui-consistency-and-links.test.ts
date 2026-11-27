@@ -141,3 +141,50 @@ test("Design-system consistency, navigation, accessibility, and pitch UX invaria
   assert.ok(pilotPage.includes("<Printer"), "Validation page must offer Print / PDF export");
   assert.ok(pilotPage.includes("Copy Pilot URL"), "Validation page must offer 1-click Copy Pilot URL");
 });
+
+test("Redesigned Workspace IA, SSR state hydration parity, ARIA semantics, and lazy-split modules hold", () => {
+  // Server-rendered root page eliminates 0 -> N saved-scan hydration mismatch
+  const rootPage = readSrc("src/app/page.tsx");
+  assert.ok(
+    rootPage.includes('export const dynamic = "force-dynamic"'),
+    "src/app/page.tsx must dynamically hydrate initial scans on server"
+  );
+  assert.ok(
+    rootPage.includes("initialScans={initialScans}"),
+    "src/app/page.tsx must pass server-fetched scans directly to WorkspaceDashboard"
+  );
+
+  // Modular workspace tabs & lazy splitting
+  const dashboard = readSrc("src/components/workspace/WorkspaceDashboard.tsx");
+  assert.ok(dashboard.includes("next/dynamic"), "Secondary workspace views must be lazy-loaded");
+  assert.ok(dashboard.includes("Overview"), "Workspace must expose Overview tab");
+  assert.ok(dashboard.includes("New Research"), "Workspace must expose New Research tab");
+  assert.ok(dashboard.includes("Saved Scans"), "Workspace must expose Saved Scans tab");
+  assert.ok(dashboard.includes("Benchmarks"), "Workspace must expose Benchmarks tab");
+  assert.ok(dashboard.includes("ReportsAndSharesView"), "Workspace must expose Reports & Shares view");
+  assert.ok(dashboard.includes("Settings"), "Workspace must expose Settings tab");
+
+  // Standardized state views expose live regions, alerts, and 44px touch targets
+  const stateViews = readSrc("src/components/ui/StateViews.tsx");
+  assert.ok(stateViews.includes('role="status"'), "LoadingState must use role=status");
+  assert.ok(stateViews.includes('role="alert"'), "ErrorState must use role=alert");
+  assert.ok(stateViews.includes("PermissionDeniedState"), "PermissionDeniedState must exist");
+  assert.ok(stateViews.includes("PartialDataBanner"), "PartialDataBanner must exist");
+  assert.ok(stateViews.includes("TermHelpPill"), "TermHelpPill must exist");
+
+  // Searchable 50-country selector supports region + tier filtering and aria-pressed
+  const selector = readSrc("src/components/workspace/CountrySelector.tsx");
+  assert.ok(selector.includes("SUPPORTED_REGIONS"), "CountrySelector must filter by region");
+  assert.ok(selector.includes("aria-pressed"), "CountrySelector buttons must expose aria-pressed");
+
+  // Benchmarks table splits Paid vs Blended and exposes provenance labels
+  const benchmarks = readSrc("src/components/workspace/BenchmarksTable.tsx");
+  assert.ok(
+    benchmarks.includes("paid1000InstallsCost") && benchmarks.includes("blended1000InstallsCost"),
+    "BenchmarksTable must render split Paid vs Blended 1,000-install columns"
+  );
+  assert.ok(
+    benchmarks.includes("Benchmark Provenance") && benchmarks.includes("BENCHMARK_LAST_UPDATED_ISO"),
+    "BenchmarksTable must render benchmark provenance and freshness date"
+  );
+});

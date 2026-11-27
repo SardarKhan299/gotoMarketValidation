@@ -1,0 +1,1 @@
+export const SUPPORTED_MARKETS_COUNT = 50;

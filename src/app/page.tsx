@@ -11,6 +11,7 @@ import {
   TIER3_COUNTRY_LIST,
   TIER4_COUNTRY_LIST,
 } from "@/db/seedCountryPacks";
+import { isSupportedCountryCode } from "@/lib/capabilities/markets";
 import { listWorkspaceJobs } from "@/lib/engine/jobRunner";
 import { SHORT_CODE_TO_SEO_SLUG } from "@/lib/seo/siteConfig";
 import {
@@ -107,6 +108,13 @@ export default async function HomePage({
     TIER3_COUNTRY_LIST.length +
     TIER4_COUNTRY_LIST.length;
 
+  const validatedCountryParam =
+    countryParam && isSupportedCountryCode(countryParam) ? countryParam : undefined;
+  const effectiveSection: WorkspaceSection = validatedCountryParam
+    ? "new"
+    : countryParam
+      ? "overview"
+      : initialSection;
   const latestScan = initialScans[0];
   const latestMarketBriefSlug = latestScan
     ? SHORT_CODE_TO_SEO_SLUG[latestScan.countryCode.toLowerCase()]
@@ -157,8 +165,9 @@ export default async function HomePage({
         initialWorkspaceId={workspaceId}
         initialRole={role}
         initialLoadError={initialLoadError}
-        initialSection={initialSection}
-        initialCountryCode={countryParam}
+        initialSection={effectiveSection}
+        initialCountryCode={validatedCountryParam}
+        totalSupportedMarkets={totalSupportedMarkets}
       />
     </div>
   );

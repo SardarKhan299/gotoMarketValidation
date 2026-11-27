@@ -222,11 +222,17 @@ CREATE TABLE IF NOT EXISTS rate_limit_buckets (
 `;
 
 function createLocalNodeSqliteD1Adapter(customDbPath?: string): D1Database {
-  // Dynamically load built-in node:sqlite & node:fs only in local Node dev so Workers esbuild skips bundling node:sqlite
-  const nodeRequire = Function("m", "return require(m)") as (m: string) => unknown;
-  const fs = nodeRequire("node:fs") as typeof import("node:fs");
-  const path = nodeRequire("node:path") as typeof import("node:path");
-  const { DatabaseSync } = nodeRequire("node:sqlite") as {
+  // Dynamically load built-in node:sqlite & node:fs via process.getBuiltinModule in local Node 22+ so Workers esbuild skips bundling node:sqlite
+  const loadBuiltin = (id: string): unknown => {
+    const proc = process as unknown as { getBuiltinModule?: (modId: string) => unknown };
+    if (typeof proc.getBuiltinModule === "function") {
+      return proc.getBuiltinModule(id);
+    }
+    throw new Error(`Node builtin module loader unavailable for ${id}`);
+  };
+  const fs = loadBuiltin("node:fs") as typeof import("node:fs");
+  const path = loadBuiltin("node:path") as typeof import("node:path");
+  const { DatabaseSync } = loadBuiltin("node:sqlite") as {
     DatabaseSync: new (p: string) => {
       exec(sql: string): void;
       prepare(sql: string): {

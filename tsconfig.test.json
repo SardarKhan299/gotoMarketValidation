@@ -16,6 +16,7 @@
     }
   },
   "include": [
+    "cloudflare-env.d.ts",
     "src/db/seedCountryPacks.ts",
     "src/lib/engine/evaluateBatch.ts",
     "src/lib/engine/marketingEconomics.ts",
