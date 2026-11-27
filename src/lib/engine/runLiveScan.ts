@@ -392,6 +392,7 @@ export async function executeAndPersistLiveScan(
       scoringVersion: SCORING_RULE_VERSION,
       liveSourceStats: harvested.liveSourceStats,
       providerDiagnostics: harvested.fetchDiagnostics,
+      ...(partialWarning ? { error: partialWarning } : {}),
     };
   } catch (err) {
     const safeMsg = sanitizePublicError(err, "Live scan failed unexpectedly");
