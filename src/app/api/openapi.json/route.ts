@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ALL_COUNTRY_CODES } from "@/db/seedCountryPacks";
+import { SUPPORTED_PLATFORMS } from "@/lib/capabilities/markets";
 import { getSiteUrl } from "@/lib/seo/siteConfig";
 
 export function GET() {
@@ -10,25 +11,33 @@ export function GET() {
       openapi: "3.1.0",
       info: {
         title: "GTM Validation Engine API",
-        version: "1.0.0",
+        version: "2.0.0",
         description:
-          "Country-first market intelligence API for harvesting 150–200 country-locked problems, deterministic 0–100 Kill-Switch scoring, SEO keyword cost modeling, and mobile CPI benchmarks.",
+          "Country-first market intelligence API across 50 Tier-1 to Tier-4 markets for live public problem harvesting, deterministic 0–100 Kill-Switch scoring (v1.0.0), durable multi-country research jobs, workspace isolation, and planning benchmark modeling.",
       },
       servers: [{ url: siteUrl }],
       paths: {
+        "/api/capabilities": {
+          get: {
+            summary:
+              "Return authoritative 50-country capability configuration, supported platforms, providers, and runtime limits",
+            responses: { "200": { description: "Authoritative capability manifest" } },
+          },
+        },
         "/api/scans": {
           get: {
-            summary: "List recent country market intelligence scans",
-            responses: { "200": { description: "Array of scans" } },
+            summary: "List recent workspace scans, jobs, and all Tier-1 to Tier-4 market configurations",
+            responses: { "200": { description: "Workspace scans, jobs, and 50-country catalog" } },
           },
           post: {
-            summary: "Run a live on-the-go problem scan for any Tier-1 or Tier-2 country",
+            summary: "Run a validated live problem scan for one of the 50 supported countries",
             requestBody: {
               required: true,
               content: {
                 "application/json": {
                   schema: {
                     type: "object",
+                    required: ["countryCode"],
                     properties: {
                       countryCode: {
                         type: "string",
@@ -38,52 +47,79 @@ export function GET() {
                         type: "array",
                         items: {
                           type: "string",
-                          enum: ["Web / SaaS", "Android", "iOS"],
+                          enum: [...SUPPORTED_PLATFORMS],
                         },
                       },
-                      customTopic: {
-                        type: "string",
-                        description: "Optional niche/industry topic for live search",
-                      },
+                      customTopic: { type: "string", maxLength: 120 },
+                      targetCustomer: { type: "string", maxLength: 120 },
+                      objective: { type: "string", maxLength: 200 },
+                      idempotencyKey: { type: "string", maxLength: 80 },
                     },
                   },
                 },
               },
             },
-            responses: { "200": { description: "Completed live scan summary" } },
+            responses: {
+              "200": { description: "Completed or deduplicated live scan summary" },
+              "400": { description: "Unsupported country, platform, or invalid input" },
+              "403": { description: "Read-only client role cannot start scans" },
+            },
           },
         },
-        "/api/scans/auto-tier1": {
+        "/api/jobs": {
+          get: {
+            summary: "List durable multi-country research jobs in the active workspace",
+            responses: { "200": { description: "Array of workspace research jobs" } },
+          },
           post: {
-            summary: "Automate live problem discovery across multiple Tier-1 & Tier-2 countries",
+            summary: "Create or reuse an idempotent durable multi-country research job (1–50 markets)",
             requestBody: {
-              required: false,
+              required: true,
               content: {
                 "application/json": {
                   schema: {
                     type: "object",
+                    required: ["countryCodes"],
                     properties: {
                       countryCodes: {
                         type: "array",
+                        minItems: 1,
+                        maxItems: 50,
                         items: { type: "string", enum: ALL_COUNTRY_CODES },
                       },
                       platforms: {
                         type: "array",
-                        items: { type: "string", enum: ["Web / SaaS", "Android", "iOS"] },
+                        items: { type: "string", enum: [...SUPPORTED_PLATFORMS] },
                       },
-                      customTopic: { type: "string" },
+                      customTopic: { type: "string", maxLength: 120 },
+                      targetCustomer: { type: "string", maxLength: 120 },
+                      objective: { type: "string", maxLength: 200 },
+                      idempotencyKey: { type: "string", maxLength: 80 },
                     },
                   },
                 },
               },
             },
-            responses: { "200": { description: "Automated Tier-1 batch live scan results" } },
+            responses: {
+              "201": { description: "Created research job" },
+              "200": { description: "Deduplicated existing research job" },
+            },
+          },
+        },
+        "/api/jobs/{jobId}": {
+          get: {
+            summary: "Retrieve persisted research job status and per-country progress",
+            responses: { "200": { description: "Job state and country items" } },
+          },
+          post: {
+            summary: "Advance next country step, cancel job, or retry failed country items",
+            responses: { "200": { description: "Updated job state" } },
           },
         },
         "/api/scans/{scanId}": {
           get: {
             summary:
-              "Fetch Top 5 opportunities, SEO & mobile CPI economics, and 5-part transparency report",
+              "Fetch Top 5 opportunities, planning benchmarks, and 5-part transparency report (supports ?share= token)",
             parameters: [
               {
                 name: "scanId",
@@ -96,9 +132,26 @@ export function GET() {
                 in: "query",
                 schema: { type: "string", enum: ["json", "markdown", "csv"] },
               },
+              {
+                name: "share",
+                in: "query",
+                schema: { type: "string" },
+              },
             ],
-            responses: { "200": { description: "Full scan report" } },
+            responses: {
+              "200": { description: "Full scan report" },
+              "403": { description: "Unauthorized workspace or expired/revoked share token" },
+            },
           },
+          delete: {
+            summary: "Delete a saved scan (workspace owner/admin only)",
+            responses: { "200": { description: "Deleted confirmation" } },
+          },
+        },
+        "/api/scans/{scanId}/shares": {
+          get: { summary: "List expiring client share links for a scan" },
+          post: { summary: "Create an expiring read-only client share link" },
+          delete: { summary: "Revoke an existing share link" },
         },
       },
     },

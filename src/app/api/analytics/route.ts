@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
-import { desc, sql } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { analyticsEvents, scans, validationPages } from "@/db/schema";
+import {
+  resolveWorkspaceSession,
+  sanitizePublicError,
+} from "@/lib/security/session";
 
 const TrackEventSchema = z.object({
   sessionId: z.string().min(1).max(120),
@@ -168,8 +172,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to record analytics event",
-        details: error instanceof Error ? error.message : String(error),
+        error: sanitizePublicError(error, "Failed to record analytics event"),
       },
       { status: 500 }
     );
@@ -178,20 +181,34 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   try {
+    const session = await resolveWorkspaceSession(request);
     const url = new URL(request.url);
     const rawRange = url.searchParams.get("range") || "all";
     const range: "24h" | "7d" | "30d" | "all" =
       rawRange === "24h" || rawRange === "7d" || rawRange === "30d" ? rawRange : "all";
 
     const db = await getDb();
-    const [allRows, allScans, allValPages] = await Promise.all([
+    const [allRows, [scanCountRow], allValPages] = await Promise.all([
       db
         .select()
         .from(analyticsEvents)
         .orderBy(desc(analyticsEvents.updatedAt))
-        .limit(5000),
-      db.select().from(scans),
-      db.select().from(validationPages),
+        .limit(2000),
+      db
+        .select({ cnt: count() })
+        .from(scans)
+        .where(eq(scans.workspaceId, session.workspaceId)),
+      db
+        .select({
+          slug: validationPages.slug,
+          visitorsCount: validationPages.visitorsCount,
+          signupsCount: validationPages.signupsCount,
+          depositsCount: validationPages.depositsCount,
+          interviewsConfirmed: validationPages.interviewsConfirmed,
+          interviewsTotal: validationPages.interviewsTotal,
+        })
+        .from(validationPages)
+        .limit(100),
     ]);
 
     const nowMs = Date.now();
@@ -456,7 +473,7 @@ export async function GET(request: Request) {
           uniqueSessions.size > 0
             ? Math.round(totalDurationSeconds / uniqueSessions.size)
             : 0,
-        totalScansExecuted: allScans.length,
+        totalScansExecuted: Number(scanCountRow?.cnt ?? 0),
         totalValidationPages: allValPages.length,
         totalWaitlistSignups: totalSignups,
         totalStripeDeposits: totalDeposits,
@@ -466,20 +483,14 @@ export async function GET(request: Request) {
       countryBreakdown,
       deviceBreakdown,
       languageBreakdown,
-      validationPagesSnapshot: allValPages.map((p) => ({
-        slug: p.slug,
-        visitorsCount: p.visitorsCount,
-        signupsCount: p.signupsCount,
-        depositsCount: p.depositsCount,
-        interviewsConfirmed: p.interviewsConfirmed,
-        interviewsTotal: p.interviewsTotal,
-      })),
+      validationPagesSnapshot: allValPages,
+    }, {
+      headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to aggregate app analytics",
-        details: error instanceof Error ? error.message : String(error),
+        error: sanitizePublicError(error, "Failed to aggregate app analytics"),
       },
       { status: 500 }
     );

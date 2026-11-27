@@ -91,16 +91,33 @@ test("buildTransparencyAuditReport populates categoryBreakdown, top5CandidateCat
   const scan: ScanRow = {
     id: "scan_nl_cat01",
     userId: "workspace-owner",
+    workspaceId: "ws_default",
     countryCode: "NL",
     countryName: "Netherlands",
     platformsJson: '["Web / SaaS","iOS"]',
+    customTopic: null,
+    targetCustomer: null,
+    objective: null,
+    idempotencyKey: null,
+    jobId: null,
     status: "completed",
     totalCollected: 4,
+    errorMessage: null,
+    scoringVersion: "1.0.0",
     createdAt: "2026-11-26T10:00:00.000Z",
+    updatedAt: "2026-11-26T10:00:00.000Z",
+  };
+
+  const baseProv = {
+    sourceTitle: null,
+    retrievedAt: "2026-11-26T10:00:00.000Z",
+    sourceType: "observed_market_data" as const,
+    verificationStatus: "public_url_verified",
   };
 
   const evidenceItems: EvidenceItemRow[] = [
     {
+      ...baseProv,
       id: "ev_1",
       scanId: scan.id,
       evidenceCode: "EVD-001",
@@ -115,6 +132,7 @@ test("buildTransparencyAuditReport populates categoryBreakdown, top5CandidateCat
       hasHardForcingEvent: true,
     },
     {
+      ...baseProv,
       id: "ev_2",
       scanId: scan.id,
       evidenceCode: "EVD-002",
@@ -129,6 +147,7 @@ test("buildTransparencyAuditReport populates categoryBreakdown, top5CandidateCat
       hasHardForcingEvent: true,
     },
     {
+      ...baseProv,
       id: "ev_3",
       scanId: scan.id,
       evidenceCode: "EVD-003",
@@ -143,6 +162,7 @@ test("buildTransparencyAuditReport populates categoryBreakdown, top5CandidateCat
       hasHardForcingEvent: false,
     },
     {
+      ...baseProv,
       id: "ev_4",
       scanId: scan.id,
       evidenceCode: "EVD-004",

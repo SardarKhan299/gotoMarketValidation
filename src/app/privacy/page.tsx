@@ -4,7 +4,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 export const metadata = {
   title: "Privacy Policy (GDPR / AVG)",
   description:
-    "How GTM Validation Engine scrubs PII, minimizes personal data, and enforces 1-click Art. 17 deletion across Tier-1 & Tier-2 validation workflows.",
+    "How GTM Validation Engine scrubs PII, minimizes personal data, and enforces 1-click Art. 17 deletion across all 50 Tier-1 to Tier-4 validation workflows.",
 };
 
 export default function PrivacyPolicyPage() {

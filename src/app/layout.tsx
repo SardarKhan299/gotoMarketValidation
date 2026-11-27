@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: "%s | GTM Validation Engine",
   },
   description:
-    "Discover 150–200 country-locked SaaS & mobile app problems, score with a deterministic 0–100 Kill-Switch Engine, and model SEO keyword costs, mobile CPI, and Gate 2 validation pages.",
+    "Discover live country-locked SaaS & mobile app problems across 50 Tier-1 to Tier-4 markets, score with a deterministic 0–100 Kill-Switch Engine, and model SEO keyword costs, mobile CPI planning benchmarks, and Gate 2 validation pages.",
   keywords: CORE_SEO_KEYWORDS,
   authors: [{ name: "GTM Validation Engine" }],
   creator: "GTM Validation Engine",
@@ -32,13 +32,13 @@ export const metadata: Metadata = {
     siteName: "GTM Validation Engine",
     title: "GTM Validation Engine — Country Market Intelligence & Cost Calculator",
     description:
-      "Country-locked opportunity discovery, 0–100 Kill-Switch scoring, SEO keyword ranking costs, and mobile app CPI economics across 28 Tier-1 & Tier-2 markets.",
+      "Country-locked opportunity discovery, 0–100 Kill-Switch scoring, SEO keyword ranking costs, and mobile app CPI planning benchmarks across 50 Tier-1 to Tier-4 markets.",
   },
   twitter: {
     card: "summary_large_image",
     title: "GTM Validation Engine — Country Market Intelligence",
     description:
-      "150–200 country-locked product problems, 0–100 scoring, SEO keyword ranking costs, and mobile app CPI benchmarks.",
+      "Live country-locked product problems across 50 markets, deterministic 0–100 scoring, SEO keyword ranking costs, and mobile app CPI planning benchmarks.",
   },
   robots: {
     index: true,
@@ -100,7 +100,7 @@ const ROOT_JSON_LD = {
       operatingSystem: "Web, iOS, Android",
       url: siteUrl,
       description:
-        "Country-first market intelligence SaaS that harvests 150–200 real product problems, scores them deterministically (0–100), estimates SEO keyword ranking costs and mobile CPI, and deploys Gate 2 validation pages.",
+        "Country-first market intelligence SaaS that harvests live public product problems across 50 markets, scores them deterministically (0–100), estimates SEO keyword ranking costs and mobile CPI benchmarks, and deploys Gate 2 validation pages.",
       offers: {
         "@type": "AggregateOffer",
         priceCurrency: "EUR",
@@ -108,7 +108,7 @@ const ROOT_JSON_LD = {
         highPrice: "299",
       },
       featureList: [
-        "150-220 Country-Locked Problem Harvester across 28 Tier-1 & Tier-2 Markets",
+        "Live Public Country-Locked Problem Harvester across 50 Tier-1 to Tier-4 Markets",
         "Deterministic 0-100 Kill-Switch Opportunity Scorer",
         "SEO Keyword Difficulty, CPC & Top-3 Ranking Cost Calculator",
         "iOS & Android Mobile App CPI and 1,000-Install Budget Engine",

@@ -1,4 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { sql } from "drizzle-orm";
 import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
 import * as schema from "./schema";
 import { COUNTRY_PACK_SEEDS } from "./seedCountryPacks";
@@ -160,9 +161,67 @@ CREATE TABLE IF NOT EXISTS execution_trackers (
   aso_trial_to_paid_pct integer DEFAULT 0 NOT NULL,
   updated_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS scan_jobs (
+  id text PRIMARY KEY NOT NULL,
+  workspace_id text DEFAULT 'ws_default' NOT NULL,
+  user_id text DEFAULT 'workspace-owner' NOT NULL,
+  idempotency_key text,
+  status text DEFAULT 'queued' NOT NULL,
+  country_codes_json text NOT NULL,
+  platforms_json text NOT NULL,
+  custom_topic text,
+  target_customer text,
+  objective text,
+  total_countries integer DEFAULT 1 NOT NULL,
+  completed_countries integer DEFAULT 0 NOT NULL,
+  failed_countries integer DEFAULT 0 NOT NULL,
+  error_summary text,
+  created_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+  updated_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scan_job_items (
+  id text PRIMARY KEY NOT NULL,
+  job_id text NOT NULL,
+  country_code text NOT NULL,
+  country_name text NOT NULL,
+  status text DEFAULT 'queued' NOT NULL,
+  scan_id text,
+  attempt_count integer DEFAULT 0 NOT NULL,
+  total_collected integer DEFAULT 0 NOT NULL,
+  provider_summary_json text,
+  error_message text,
+  started_at text,
+  completed_at text,
+  updated_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_shares (
+  id text PRIMARY KEY NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  scan_id text NOT NULL,
+  workspace_id text DEFAULT 'ws_default' NOT NULL,
+  role text DEFAULT 'read_only_client' NOT NULL,
+  label text,
+  expires_at text NOT NULL,
+  revoked_at text,
+  created_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS security_audit_events (
+  id text PRIMARY KEY NOT NULL,
+  workspace_id text NOT NULL,
+  actor_role text NOT NULL,
+  action text NOT NULL,
+  target_id text,
+  metadata_json text,
+  created_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+  key text PRIMARY KEY NOT NULL,
+  window_start_ms integer NOT NULL,
+  count integer DEFAULT 1 NOT NULL
+);
 `;
 
-function createLocalNodeSqliteD1Adapter(): D1Database {
+function createLocalNodeSqliteD1Adapter(customDbPath?: string): D1Database {
   // Dynamically load built-in node:sqlite & node:fs only in local Node dev so Workers esbuild skips bundling node:sqlite
   const nodeRequire = Function("m", "return require(m)") as (m: string) => unknown;
   const fs = nodeRequire("node:fs") as typeof import("node:fs");
@@ -178,37 +237,71 @@ function createLocalNodeSqliteD1Adapter(): D1Database {
     };
   };
 
-  const dir = path.join(process.cwd(), ".wrangler", "state", "v3", "d1");
-  fs.mkdirSync(dir, { recursive: true });
-  const dbPath = path.join(dir, "gtm-engine-db.sqlite");
+  let dbPath = customDbPath;
+  if (!dbPath) {
+    const dir = path.join(process.cwd(), ".wrangler", "state", "v3", "d1");
+    fs.mkdirSync(dir, { recursive: true });
+    dbPath = path.join(dir, "gtm-engine-db.sqlite");
+  }
   const sqlite = new DatabaseSync(dbPath);
+  sqlite.exec("PRAGMA foreign_keys = ON;");
   sqlite.exec(INITIAL_MIGRATION_SQL);
 
-  // Safely backfill new analytics_events columns onto existing local SQLite databases
-  const existingCols = new Set(
-    sqlite
-      .prepare("PRAGMA table_info(analytics_events)")
-      .all()
-      .map((col) => String(col.name ?? ""))
-  );
-  const analyticsAlterStatements: Array<[string, string]> = [
+  const ensureColumns = (tableName: string, alters: Array<[string, string, string?]>) => {
+    const cols = new Set(
+      sqlite
+        .prepare(`PRAGMA table_info(${tableName})`)
+        .all()
+        .map((c) => String(c.name ?? ""))
+    );
+    for (const [colName, ddl, postSql] of alters) {
+      if (!cols.has(colName)) {
+        sqlite.exec(ddl);
+        if (postSql) sqlite.exec(postSql);
+      }
+    }
+  };
+
+  ensureColumns("analytics_events", [
     ["event_count", "ALTER TABLE analytics_events ADD COLUMN event_count integer DEFAULT 1 NOT NULL"],
     ["country_code", "ALTER TABLE analytics_events ADD COLUMN country_code text DEFAULT 'UNKNOWN' NOT NULL"],
     ["device_type", "ALTER TABLE analytics_events ADD COLUMN device_type text DEFAULT 'Desktop' NOT NULL"],
     ["ui_lang", "ALTER TABLE analytics_events ADD COLUMN ui_lang text DEFAULT 'en' NOT NULL"],
-    ["updated_at", "ALTER TABLE analytics_events ADD COLUMN updated_at text DEFAULT '' NOT NULL"],
-  ];
-  for (const [colName, ddl] of analyticsAlterStatements) {
-    if (!existingCols.has(colName)) {
-      sqlite.exec(ddl);
-      if (colName === "updated_at") {
-        sqlite.exec("UPDATE analytics_events SET updated_at = created_at WHERE updated_at = ''");
-      }
-    }
-  }
+    [
+      "updated_at",
+      "ALTER TABLE analytics_events ADD COLUMN updated_at text DEFAULT '' NOT NULL",
+      "UPDATE analytics_events SET updated_at = created_at WHERE updated_at = ''",
+    ],
+  ]);
+
+  ensureColumns("scans", [
+    ["workspace_id", "ALTER TABLE scans ADD COLUMN workspace_id text DEFAULT 'ws_default' NOT NULL"],
+    ["custom_topic", "ALTER TABLE scans ADD COLUMN custom_topic text"],
+    ["target_customer", "ALTER TABLE scans ADD COLUMN target_customer text"],
+    ["objective", "ALTER TABLE scans ADD COLUMN objective text"],
+    ["idempotency_key", "ALTER TABLE scans ADD COLUMN idempotency_key text"],
+    ["job_id", "ALTER TABLE scans ADD COLUMN job_id text"],
+    ["error_message", "ALTER TABLE scans ADD COLUMN error_message text"],
+    ["scoring_version", "ALTER TABLE scans ADD COLUMN scoring_version text DEFAULT '1.0.0' NOT NULL"],
+    ["updated_at", "ALTER TABLE scans ADD COLUMN updated_at text"],
+  ]);
+
+  ensureColumns("evidence_items", [
+    ["source_title", "ALTER TABLE evidence_items ADD COLUMN source_title text"],
+    ["retrieved_at", "ALTER TABLE evidence_items ADD COLUMN retrieved_at text"],
+    ["source_type", "ALTER TABLE evidence_items ADD COLUMN source_type text DEFAULT 'observed_market_data' NOT NULL"],
+    ["verification_status", "ALTER TABLE evidence_items ADD COLUMN verification_status text DEFAULT 'public_url_verified' NOT NULL"],
+  ]);
+
   sqlite.exec(`
     CREATE INDEX IF NOT EXISTS analytics_events_country_idx ON analytics_events (country_code);
     CREATE INDEX IF NOT EXISTS analytics_events_updated_at_idx ON analytics_events (updated_at);
+    CREATE INDEX IF NOT EXISTS scans_workspace_id_idx ON scans (workspace_id);
+    CREATE INDEX IF NOT EXISTS scans_idempotency_key_idx ON scans (idempotency_key);
+    CREATE INDEX IF NOT EXISTS scan_jobs_workspace_idx ON scan_jobs (workspace_id);
+    CREATE INDEX IF NOT EXISTS scan_jobs_idempotency_idx ON scan_jobs (idempotency_key);
+    CREATE INDEX IF NOT EXISTS scan_job_items_job_idx ON scan_job_items (job_id);
+    CREATE INDEX IF NOT EXISTS workspace_shares_scan_idx ON workspace_shares (scan_id);
   `);
 
   const makeStmt = (query: string, boundValues: unknown[] = []): D1PreparedStatement => {
@@ -303,11 +396,23 @@ function createLocalNodeSqliteD1Adapter(): D1Database {
   } as unknown as D1Database;
 }
 
+let testDbOverride: AppDb | null = null;
+
+export function createInMemoryDb(): AppDb {
+  const memD1 = createLocalNodeSqliteD1Adapter(":memory:");
+  return drizzle(memD1, { schema });
+}
+
+export function setTestDbOverride(db: AppDb | null): void {
+  testDbOverride = db;
+}
+
 /**
  * Request-scoped Cloudflare D1 Drizzle client using getCloudflareContext() from @opennextjs/cloudflare.
  * Falls back cleanly to a local D1-compatible SQLite database inside .wrangler/state/v3/d1 when running in local Node dev.
  */
 export async function getDb(): Promise<AppDb> {
+  if (testDbOverride) return testDbOverride;
   try {
     const ctx = await getCloudflareContext({ async: true });
     if (ctx?.env?.DB) {
@@ -329,10 +434,28 @@ export async function getCloudflareEnv(): Promise<CloudflareEnv> {
   return env;
 }
 
+const seededDbInstances = new WeakSet<object>();
+
 /**
- * Idempotently seeds the `country_packs` table from `COUNTRY_PACK_SEEDS`.
+ * Idempotently seeds the `country_packs` table from `COUNTRY_PACK_SEEDS`
+ * without executing 50 sequential upserts on every request when already populated.
  */
 export async function ensureCountryPacksSeeded(db: AppDb): Promise<void> {
+  if (seededDbInstances.has(db)) return;
+
+  const expectedCount = Object.keys(COUNTRY_PACK_SEEDS).length;
+  try {
+    const [countRow] = await db
+      .select({ cnt: sql<number>`count(*)` })
+      .from(schema.countryPacks);
+    if (Number(countRow?.cnt ?? 0) >= expectedCount) {
+      seededDbInstances.add(db);
+      return;
+    }
+  } catch {
+    // Proceed with upsert seeding below
+  }
+
   const rows = Object.values(COUNTRY_PACK_SEEDS).map((pack) => ({
     code: pack.code,
     name: pack.name,
@@ -350,27 +473,13 @@ export async function ensureCountryPacksSeeded(db: AppDb): Promise<void> {
     topIosAppIdsJson: JSON.stringify(pack.topIosAppIds),
   }));
 
-  for (const row of rows) {
+  const chunkSize = 6;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
     await db
       .insert(schema.countryPacks)
-      .values(row)
-      .onConflictDoUpdate({
-        target: schema.countryPacks.code,
-        set: {
-          name: row.name,
-          language: row.language,
-          currency: row.currency,
-          gl: row.gl,
-          hl: row.hl,
-          appStoreCountryCode: row.appStoreCountryCode,
-          subredditsJson: row.subredditsJson,
-          complaintAndForumDomainsJson: row.complaintAndForumDomainsJson,
-          regulatoryDomainsJson: row.regulatoryDomainsJson,
-          macroStatsDomainsJson: row.macroStatsDomainsJson,
-          competitorIntelligenceDomainsJson: row.competitorIntelligenceDomainsJson,
-          nativePainQueriesJson: row.nativePainQueriesJson,
-          topIosAppIdsJson: row.topIosAppIdsJson,
-        },
-      });
+      .values(chunk)
+      .onConflictDoNothing({ target: schema.countryPacks.code });
   }
+  seededDbInstances.add(db);
 }

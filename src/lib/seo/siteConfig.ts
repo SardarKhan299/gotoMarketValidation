@@ -6,7 +6,7 @@ export function getSiteUrl(): string {
   if (envUrl && /^https?:\/\//i.test(envUrl)) {
     return envUrl.replace(/\/+$/, "");
   }
-  return "https://gtm-validation-engine.workers.dev";
+  return "https://gtm-validation-engine.sardar-khan299.workers.dev";
 }
 
 export const CORE_SEO_KEYWORDS = [
@@ -81,7 +81,7 @@ const FLAGSHIP_SEO_PROFILES: Record<string, CountrySeoProfile> = {
     slug: "netherlands-saas-market-validation",
     title: "Netherlands SaaS Market Validation, Wet DBA & Mobile CPI Benchmarks",
     description:
-      "Discover 150–200 Dutch SaaS and mobile app problems (Wet DBA, Salderingsregeling 2027, Urencriterium 1225, ACM) with 0–100 scoring, NL SEO keyword costs, and iOS/Android CPI.",
+      "Discover live Dutch SaaS and mobile app problems (Wet DBA, Salderingsregeling 2027, Urencriterium 1225, ACM) with 0–100 scoring, NL SEO keyword costs, and iOS/Android CPI planning benchmarks.",
     h1: "Netherlands (NL) SaaS Market Validation & Acquisition Cost Benchmarks",
     primarySearchKeyword: "netherlands saas market validation",
     keywords: [
@@ -113,7 +113,7 @@ const FLAGSHIP_SEO_PROFILES: Record<string, CountrySeoProfile> = {
     slug: "germany-saas-market-validation",
     title: "Germany SaaS Market Validation, E-Rechnung & Mobile CPI Benchmarks",
     description:
-      "Analyze 150–200 German SaaS and app problems (B2B E-Rechnung, Scheinselbständigkeit, DSGVO, ELSTER) with deterministic 0–100 scoring, DE SEO keyword costs, and mobile CPI.",
+      "Analyze live German SaaS and app problems (B2B E-Rechnung, Scheinselbständigkeit, DSGVO, ELSTER) with deterministic 0–100 scoring, DE SEO keyword costs, and mobile CPI planning benchmarks.",
     h1: "Germany (DE) SaaS Market Validation & Acquisition Cost Benchmarks",
     primarySearchKeyword: "germany saas market validation",
     keywords: [
@@ -143,7 +143,7 @@ const FLAGSHIP_SEO_PROFILES: Record<string, CountrySeoProfile> = {
     slug: "uk-saas-market-validation",
     title: "UK SaaS Market Validation, HMRC MTD, IR35 & Mobile CPI Benchmarks",
     description:
-      "Uncover 150–200 United Kingdom product problems across HMRC Making Tax Digital, IR35, DMCC subscriptions, and ICO DSAR workflows with 0–100 scoring and UK CPC/CPI.",
+      "Uncover live United Kingdom product problems across HMRC Making Tax Digital, IR35, DMCC subscriptions, and ICO DSAR workflows with 0–100 scoring and UK CPC/CPI planning benchmarks.",
     h1: "United Kingdom (UK) SaaS Market Validation & Acquisition Cost Benchmarks",
     primarySearchKeyword: "uk saas market validation",
     keywords: [
@@ -173,7 +173,7 @@ const FLAGSHIP_SEO_PROFILES: Record<string, CountrySeoProfile> = {
     slug: "us-saas-market-validation",
     title: "US SaaS Market Validation, 1099 Tax, HIPAA & Mobile CPI Benchmarks",
     description:
-      "Evaluate 150–200 US SaaS and mobile problems across IRS 1099-K reconciliation, HIPAA BAA tracking, FTC Click-to-Cancel, and contractor lien waivers with US CPC/CPI.",
+      "Evaluate live US SaaS and mobile problems across IRS 1099-K reconciliation, HIPAA BAA tracking, FTC Click-to-Cancel, and contractor lien waivers with US CPC/CPI planning benchmarks.",
     h1: "United States (US) SaaS Market Validation & Acquisition Cost Benchmarks",
     primarySearchKeyword: "us saas market validation",
     keywords: [
@@ -203,7 +203,7 @@ const FLAGSHIP_SEO_PROFILES: Record<string, CountrySeoProfile> = {
     slug: "uae-saas-market-validation",
     title: "UAE SaaS Market Validation, 9% Corporate Tax & Mobile CPI Benchmarks",
     description:
-      "Discover 150–200 UAE SaaS and mobile problems across 9% Corporate Tax QFZP tracking, FTA e-Invoicing, Ejari/Trade License renewals, and AED CPC/CPI costs.",
+      "Discover live UAE SaaS and mobile problems across 9% Corporate Tax QFZP tracking, FTA e-Invoicing, Ejari/Trade License renewals, and AED CPC/CPI planning benchmarks.",
     h1: "United Arab Emirates (AE) SaaS Market Validation & Acquisition Cost Benchmarks",
     primarySearchKeyword: "uae saas market validation",
     keywords: [
@@ -250,7 +250,7 @@ export const COUNTRY_SEO_PROFILES: Record<string, CountrySeoProfile> = (() => {
       shortCode,
       slug,
       title: `${pack.name} (${pack.code}) ${tierLabel} SaaS & Mobile App Validation Benchmarks`,
-      description: `Discover 150–220 live ${pack.name} (${pack.code}) SaaS and mobile app problems with deterministic 0–100 scoring, ${bench.currency} CPC (${bench.avgSearchCpc}), and iOS/Android CPI benchmarks.`,
+      description: `Discover live ${pack.name} (${pack.code}) SaaS and mobile app problems from public sources with deterministic 0–100 scoring, ${bench.currency} CPC (${bench.avgSearchCpc}), and iOS/Android CPI planning benchmarks.`,
       h1: `${pack.name} (${pack.code}) SaaS & Mobile Market Validation Benchmarks`,
       primarySearchKeyword: `${pack.name.toLowerCase()} saas market validation`,
       keywords: [

@@ -162,12 +162,21 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
   const scan: ScanRow = {
     id: "scan_in_test01",
     userId: "workspace-owner",
+    workspaceId: "ws_default",
     countryCode: "IN",
     countryName: "India",
     platformsJson: '["Web / SaaS","Android","iOS"]',
+    customTopic: null,
+    targetCustomer: null,
+    objective: null,
+    idempotencyKey: null,
+    jobId: null,
     status: "completed",
     totalCollected: 60,
+    errorMessage: null,
+    scoringVersion: "1.0.0",
     createdAt: "2026-11-24T12:00:00.000Z",
+    updatedAt: "2026-11-24T12:00:00.000Z",
   };
 
   const domains = ["reddit.com", "play.google.com", "apps.apple.com", "rbi.org.in"];
@@ -199,9 +208,13 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
             : idx === 3
               ? "in-macro-6m-transitions-geopolitics"
               : `in-theme-${themeIdx}`,
+      sourceTitle: `Sample live pain #${idx}`,
       sourceUrl: `https://${domain}/item/${idx}`,
       domainHost: domain,
       publishedDate: "2026-11-24",
+      retrievedAt: "2026-11-24T12:00:00.000Z",
+      sourceType: cls === "C" ? "verified_source_fact" : "observed_market_data",
+      verificationStatus: "public_url_verified",
       nativeExcerpt: `${prefix}Sample live pain #${idx}`,
       englishTranslation: `${prefix}Sample live pain #${idx}`,
       hasHardForcingEvent: cls === "B",

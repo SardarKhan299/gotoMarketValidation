@@ -1,6 +1,26 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+export const SCAN_STATUS_VALUES = [
+  "queued",
+  "running",
+  "completed",
+  "completed_with_errors",
+  "failed",
+  "cancelled",
+] as const;
+export type ScanStatusValue = (typeof SCAN_STATUS_VALUES)[number];
+
+export const EVIDENCE_SOURCE_TYPES = [
+  "verified_source_fact",
+  "observed_market_data",
+  "third_party_estimate",
+  "model_estimate",
+  "ai_interpretation",
+  "user_assumption",
+] as const;
+export type EvidenceSourceType = (typeof EVIDENCE_SOURCE_TYPES)[number];
+
 export const countryPacks = sqliteTable("country_packs", {
   code: text("code").primaryKey(),
   name: text("name").notNull(),
@@ -26,20 +46,31 @@ export const scans = sqliteTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull().default("default-user"),
+    workspaceId: text("workspace_id").notNull().default("ws_default"),
     countryCode: text("country_code").notNull(),
     countryName: text("country_name").notNull(),
     platformsJson: text("platforms_json").notNull(),
-    status: text("status", { enum: ["running", "completed", "failed"] })
+    customTopic: text("custom_topic"),
+    targetCustomer: text("target_customer"),
+    objective: text("objective"),
+    idempotencyKey: text("idempotency_key"),
+    jobId: text("job_id"),
+    status: text("status", { enum: SCAN_STATUS_VALUES })
       .notNull()
       .default("running"),
     totalCollected: integer("total_collected").notNull().default(0),
+    errorMessage: text("error_message"),
+    scoringVersion: text("scoring_version").notNull().default("1.0.0"),
     createdAt: text("created_at")
       .notNull()
       .default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at"),
   },
   (table) => [
     index("scans_country_code_idx").on(table.countryCode),
     index("scans_created_at_idx").on(table.createdAt),
+    index("scans_workspace_id_idx").on(table.workspaceId),
+    index("scans_idempotency_key_idx").on(table.idempotencyKey),
   ]
 );
 
@@ -54,9 +85,17 @@ export const evidenceItems = sqliteTable(
     platform: text("platform").notNull(),
     evidenceClass: text("evidence_class", { enum: ["A", "B", "C", "D", "E"] }).notNull(),
     themeSlug: text("theme_slug"),
+    sourceTitle: text("source_title"),
     sourceUrl: text("source_url").notNull(),
     domainHost: text("domain_host").notNull(),
     publishedDate: text("published_date"),
+    retrievedAt: text("retrieved_at"),
+    sourceType: text("source_type", { enum: EVIDENCE_SOURCE_TYPES })
+      .notNull()
+      .default("observed_market_data"),
+    verificationStatus: text("verification_status")
+      .notNull()
+      .default("public_url_verified"),
     nativeExcerpt: text("native_excerpt").notNull(),
     englishTranslation: text("english_translation"),
     hasHardForcingEvent: integer("has_hard_forcing_event", { mode: "boolean" })
@@ -276,6 +315,118 @@ export const executionTrackers = sqliteTable(
   ]
 );
 
+export const scanJobs = sqliteTable(
+  "scan_jobs",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull().default("ws_default"),
+    userId: text("user_id").notNull().default("workspace-owner"),
+    idempotencyKey: text("idempotency_key"),
+    status: text("status", { enum: SCAN_STATUS_VALUES })
+      .notNull()
+      .default("queued"),
+    countryCodesJson: text("country_codes_json").notNull(),
+    platformsJson: text("platforms_json").notNull(),
+    customTopic: text("custom_topic"),
+    targetCustomer: text("target_customer"),
+    objective: text("objective"),
+    totalCountries: integer("total_countries").notNull().default(1),
+    completedCountries: integer("completed_countries").notNull().default(0),
+    failedCountries: integer("failed_countries").notNull().default(0),
+    errorSummary: text("error_summary"),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    index("scan_jobs_workspace_idx").on(table.workspaceId),
+    index("scan_jobs_idempotency_idx").on(table.idempotencyKey),
+    index("scan_jobs_created_at_idx").on(table.createdAt),
+  ]
+);
+
+export const scanJobItems = sqliteTable(
+  "scan_job_items",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => scanJobs.id, { onDelete: "cascade" }),
+    countryCode: text("country_code").notNull(),
+    countryName: text("country_name").notNull(),
+    status: text("status", { enum: SCAN_STATUS_VALUES })
+      .notNull()
+      .default("queued"),
+    scanId: text("scan_id"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    totalCollected: integer("total_collected").notNull().default(0),
+    providerSummaryJson: text("provider_summary_json"),
+    errorMessage: text("error_message"),
+    startedAt: text("started_at"),
+    completedAt: text("completed_at"),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    index("scan_job_items_job_idx").on(table.jobId),
+    index("scan_job_items_status_idx").on(table.status),
+  ]
+);
+
+export const workspaceShares = sqliteTable(
+  "workspace_shares",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    scanId: text("scan_id")
+      .notNull()
+      .references(() => scans.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id").notNull().default("ws_default"),
+    role: text("role", { enum: ["read_only_client", "researcher"] })
+      .notNull()
+      .default("read_only_client"),
+    label: text("label"),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    index("workspace_shares_scan_idx").on(table.scanId),
+    index("workspace_shares_token_idx").on(table.tokenHash),
+  ]
+);
+
+export const securityAuditEvents = sqliteTable(
+  "security_audit_events",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    action: text("action").notNull(),
+    targetId: text("target_id"),
+    metadataJson: text("metadata_json"),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [
+    index("security_audit_workspace_idx").on(table.workspaceId),
+    index("security_audit_created_idx").on(table.createdAt),
+  ]
+);
+
+export const rateLimitBuckets = sqliteTable("rate_limit_buckets", {
+  key: text("key").primaryKey(),
+  windowStartMs: integer("window_start_ms").notNull(),
+  count: integer("count").notNull().default(1),
+});
+
 export type CountryPackRow = typeof countryPacks.$inferSelect;
 export type ScanRow = typeof scans.$inferSelect;
 export type EvidenceItemRow = typeof evidenceItems.$inferSelect;
@@ -286,3 +437,7 @@ export type ValidationPageRow = typeof validationPages.$inferSelect;
 export type ValidationLeadRow = typeof validationLeads.$inferSelect;
 export type AnalyticsEventRow = typeof analyticsEvents.$inferSelect;
 export type ExecutionTrackerRow = typeof executionTrackers.$inferSelect;
+export type ScanJobRow = typeof scanJobs.$inferSelect;
+export type ScanJobItemRow = typeof scanJobItems.$inferSelect;
+export type WorkspaceShareRow = typeof workspaceShares.$inferSelect;
+export type SecurityAuditEventRow = typeof securityAuditEvents.$inferSelect;

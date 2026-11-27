@@ -73,63 +73,101 @@ export function scrubPiiDeterministic(text: string): string {
     .replace(/(^|\s)@[a-zA-Z0-9_]{3,25}\b/g, "$1@[REDACTED_USER]");
 }
 
+export const SCORING_RULE_VERSION = "1.0.0";
+
 /**
- * Deterministic 0-100 Scoring & Kill-Switch Engine (SPEC.md Section 3.3).
+ * Explicit Missing-Data Policy (Phase 4.4):
+ * Missing, null, undefined, or NaN dimension scores NEVER default to neutral (3) or positive (4–5).
+ * Unobserved dimensions default strictly to the floor score of 1/5 and are recorded in `missingDimensions`.
+ */
+export const SCORING_WEIGHTS = {
+  pain: 5,
+  wtp: 4,
+  frequency: 3,
+  whitespace: 3,
+  organic: 3,
+  urgency: 2,
+} as const;
+
+export const SCORING_THRESHOLDS = {
+  tier1GoMinExclusive: 70,
+  tier2HoldMinInclusive: 50,
+  killSwitchCap: 49,
+} as const;
+
+/**
+ * Deterministic 0-100 Scoring & Kill-Switch Engine (SPEC.md Section 3.3, Rule v1.0.0).
  * Never allow the LLM to calculate totals or override kill switches.
  */
 export function calculateDeterministicScore(input: {
-  pain: number;
-  wtp: number;
-  frequency: number;
-  whitespace: number;
-  organic: number;
-  urgency: number;
+  pain?: number | null;
+  wtp?: number | null;
+  frequency?: number | null;
+  whitespace?: number | null;
+  organic?: number | null;
+  urgency?: number | null;
   triggersLegalLiability: boolean;
 }): {
   rawScore: number;
   finalScore: number;
   verdict: "Tier 1 Go" | "Tier 2 Hold" | "No-Go";
   killSwitches: string[];
+  ruleVersion: string;
+  missingDimensions: string[];
 } {
-  const clamp = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
-  const pain = clamp(input.pain);
-  const wtp = clamp(input.wtp);
-  const frequency = clamp(input.frequency);
-  const whitespace = clamp(input.whitespace);
-  const organic = clamp(input.organic);
-  const urgency = clamp(input.urgency);
+  const missingDimensions: string[] = [];
+  const normalizeDim = (val: number | null | undefined, name: string): number => {
+    if (val === null || val === undefined || typeof val !== "number" || Number.isNaN(val)) {
+      missingDimensions.push(name);
+      return 1;
+    }
+    return Math.max(1, Math.min(5, Math.round(val)));
+  };
+
+  const pain = normalizeDim(input.pain, "pain");
+  const wtp = normalizeDim(input.wtp, "wtp");
+  const frequency = normalizeDim(input.frequency, "frequency");
+  const whitespace = normalizeDim(input.whitespace, "whitespace");
+  const organic = normalizeDim(input.organic, "organic");
+  const urgency = normalizeDim(input.urgency, "urgency");
 
   const rawScore =
-    pain * 5 +
-    wtp * 4 +
-    frequency * 3 +
-    whitespace * 3 +
-    organic * 3 +
-    urgency * 2;
+    pain * SCORING_WEIGHTS.pain +
+    wtp * SCORING_WEIGHTS.wtp +
+    frequency * SCORING_WEIGHTS.frequency +
+    whitespace * SCORING_WEIGHTS.whitespace +
+    organic * SCORING_WEIGHTS.organic +
+    urgency * SCORING_WEIGHTS.urgency;
 
   let finalScore = rawScore;
   const killSwitches: string[] = [];
 
   if (organic === 1) {
-    finalScore = Math.min(finalScore, 49);
+    finalScore = Math.min(finalScore, SCORING_THRESHOLDS.killSwitchCap);
     killSwitches.push("Kill-Switch 1 Triggered: Organic channel score === 1 (capped at 49 No-Go)");
   }
 
   if (input.triggersLegalLiability) {
-    finalScore = Math.min(finalScore, 49);
+    finalScore = Math.min(finalScore, SCORING_THRESHOLDS.killSwitchCap);
     killSwitches.push(
       "Kill-Switch 2 Triggered: Unauthorized legal/tax liability or GDPR risk (capped at 49 No-Go)"
     );
   }
 
   const verdict: "Tier 1 Go" | "Tier 2 Hold" | "No-Go" =
-    finalScore > 70 ? "Tier 1 Go" : finalScore >= 50 ? "Tier 2 Hold" : "No-Go";
+    finalScore > SCORING_THRESHOLDS.tier1GoMinExclusive
+      ? "Tier 1 Go"
+      : finalScore >= SCORING_THRESHOLDS.tier2HoldMinInclusive
+        ? "Tier 2 Hold"
+        : "No-Go";
 
   return {
     rawScore,
     finalScore,
     verdict,
     killSwitches,
+    ruleVersion: SCORING_RULE_VERSION,
+    missingDimensions,
   };
 }
 

@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { scans, top5Candidates, validationLeads, validationPages } from "@/db/schema";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
+import {
+  checkRateLimit,
+  DEFAULT_WORKSPACE_ID,
+  extractClientRateKey,
+  logSecurityAuditEvent,
+  sanitizePublicError,
+  sha256Hex,
+} from "@/lib/security/session";
 
 export async function GET(
   _request: Request,
@@ -29,11 +37,19 @@ export async function GET(
       .where(eq(top5Candidates.id, page.candidateId))
       .limit(1);
 
-    const [scan, leads] = await Promise.all([
+    const [scan, [leadCountRow]] = await Promise.all([
       candidate
-        ? db.select().from(scans).where(eq(scans.id, candidate.scanId)).limit(1).then((r) => r[0] ?? null)
+        ? db
+            .select()
+            .from(scans)
+            .where(eq(scans.id, candidate.scanId))
+            .limit(1)
+            .then((r) => r[0] ?? null)
         : Promise.resolve(null),
-      db.select().from(validationLeads).where(eq(validationLeads.validationPageId, page.id)),
+      db
+        .select({ cnt: count() })
+        .from(validationLeads)
+        .where(eq(validationLeads.validationPageId, page.id)),
     ]);
 
     const marketCostBenchmark = getMarketCostBenchmark(scan?.countryCode ?? "US");
@@ -41,15 +57,21 @@ export async function GET(
     return NextResponse.json({
       validationPage: page,
       candidate: candidate ?? null,
-      scan: scan ?? null,
+      scan: scan
+        ? {
+            id: scan.id,
+            countryCode: scan.countryCode,
+            countryName: scan.countryName,
+            createdAt: scan.createdAt,
+          }
+        : null,
       marketCostBenchmark,
-      leadsCount: leads.length,
+      leadsCount: Number(leadCountRow?.cnt ?? 0),
     });
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to load validation landing page",
-        details: error instanceof Error ? error.message : String(error),
+        error: sanitizePublicError(error, "Failed to load validation landing page"),
       },
       { status: 500 }
     );
@@ -57,12 +79,13 @@ export async function GET(
 }
 
 const DeleteLeadSchema = z.object({
-  email: z.string().email(),
+  email: z.string().email().max(180),
 });
 
 /**
  * DELETE /api/validate/[slug]
- * Mandatory Step 13 (MVP Tech & Compliance): 1-click GDPR/AVG user data deletion for stored waitlist/pilot leads.
+ * Self-service GDPR Art. 17 right-to-erasure endpoint for validation leads.
+ * Rate-limited and returns a uniform confirmation response so lead emails cannot be enumerated.
  */
 export async function DELETE(
   request: Request,
@@ -80,24 +103,49 @@ export async function DELETE(
     }
 
     const db = await getDb();
+    const rate = await checkRateLimit({
+      db,
+      bucketKey: extractClientRateKey(request, `gdpr_del_${slug}`, DEFAULT_WORKSPACE_ID),
+      maxRequests: 8,
+      windowMs: 60_000,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Too many deletion requests. Please try again shortly." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
+      );
+    }
+
+    const normalizedEmail = parsed.data.email.trim();
     const existing = await db
-      .select()
+      .select({ id: validationLeads.id })
       .from(validationLeads)
       .where(
         and(
           eq(validationLeads.slug, slug),
-          eq(validationLeads.email, parsed.data.email.trim())
+          eq(validationLeads.email, normalizedEmail)
         )
       );
 
-    await db
-      .delete(validationLeads)
-      .where(
-        and(
-          eq(validationLeads.slug, slug),
-          eq(validationLeads.email, parsed.data.email.trim())
-        )
-      );
+    if (existing.length > 0) {
+      await db
+        .delete(validationLeads)
+        .where(
+          and(
+            eq(validationLeads.slug, slug),
+            eq(validationLeads.email, normalizedEmail)
+          )
+        );
+    }
+
+    const emailHash = (await sha256Hex(normalizedEmail.toLowerCase())).slice(0, 16);
+    await logSecurityAuditEvent(db, {
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      actorRole: "public_lead",
+      action: "gdpr_lead_erasure_requested",
+      targetId: slug,
+      metadata: { emailHash, matched: existing.length > 0 },
+    });
 
     return NextResponse.json({
       deleted: true,
@@ -107,8 +155,7 @@ export async function DELETE(
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to delete user data",
-        details: error instanceof Error ? error.message : String(error),
+        error: sanitizePublicError(error, "Failed to delete user data"),
       },
       { status: 500 }
     );

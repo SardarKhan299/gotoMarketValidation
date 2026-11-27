@@ -106,7 +106,18 @@ export interface CandidateCategoryMapping {
   matchedProblems: CategorySampleProblem[];
 }
 
+export interface ReportMetadataSummary {
+  reportVersion: string;
+  scoringMethodologyVersion: string;
+  researchDate: string;
+  dataFreshnessLabel: string;
+  benchmarkClassificationLabel: string;
+  assumptions: string[];
+  limitations: string[];
+}
+
 export interface TransparencyAuditReport {
+  reportMetadata: ReportMetadataSummary;
   marketCostBenchmark: MarketCostBenchmark;
   top5MarketingEconomics: Record<string, ProductMarketingEconomics>;
   categoryBreakdown: CategoryBreakdownEntry[];
@@ -159,6 +170,10 @@ export interface TransparencyAuditReport {
     businessIdea: string;
     englishSummary: string;
     nativeExcerpt: string;
+    sourceTitle: string;
+    sourceType: string;
+    retrievedAt: string;
+    verificationStatus: string;
     sourceUrl: string;
     domainHost: string;
     publishedDate: string | null;
@@ -646,6 +661,21 @@ export function buildTransparencyAuditReport(input: {
         : `Single-workflow ${input.scan.countryCode} automation for ${slugReadable}`,
       englishSummary: summary,
       nativeExcerpt: item.nativeExcerpt,
+      sourceTitle:
+        item.sourceTitle ||
+        summary.split(/\s+[—–:]\s+/)[0]?.slice(0, 120) ||
+        item.domainHost,
+      sourceType:
+        item.sourceType ||
+        (item.evidenceClass === "E"
+          ? "user_assumption"
+          : item.evidenceClass === "C"
+            ? "verified_source_fact"
+            : "observed_market_data"),
+      retrievedAt: item.retrievedAt || input.scan.createdAt,
+      verificationStatus:
+        item.verificationStatus ||
+        (item.evidenceClass === "E" ? "internal_hypothesis" : "public_url_verified"),
       sourceUrl: item.sourceUrl,
       domainHost: item.domainHost,
       publishedDate: item.publishedDate,
@@ -779,7 +809,35 @@ export function buildTransparencyAuditReport(input: {
     };
   }
 
+  const scanAgeDays = Math.max(
+    0,
+    Math.floor((Date.now() - Date.parse(input.scan.createdAt || "")) / (24 * 60 * 60 * 1000)) || 0
+  );
+  const dataFreshnessLabel =
+    scanAgeDays <= 7
+      ? `Fresh snapshot (${scanAgeDays}d old; <= 7d fresh window)`
+      : scanAgeDays <= 30
+        ? `Recent snapshot (${scanAgeDays}d old; re-run recommended before launch)`
+        : `Stale snapshot (${scanAgeDays}d old; > 30d freshness window)`;
+
   return {
+    reportMetadata: {
+      reportVersion: "2.0.0",
+      scoringMethodologyVersion: input.scan.scoringVersion || "1.0.0",
+      researchDate: input.scan.createdAt,
+      dataFreshnessLabel,
+      benchmarkClassificationLabel:
+        marketCostBenchmark.provenance?.observedVsEstimatedLabel ??
+        "Third-Party Planning Estimate",
+      assumptions: [
+        `Acquisition CPC, CPI, CPM, and launch budgets (${marketCostBenchmark.currency}) are planning estimates (${marketCostBenchmark.provenance?.period ?? "2026-Q4"}), not live ad-account spend.`,
+        "Scoring weights follow deterministic rule v1.0.0: (Pain×5)+(WTP×4)+(Frequency×3)+(Whitespace×3)+(Organic×3)+(Urgency×2) with Kill-Switches 1 & 2 capped at 49.",
+      ],
+      limitations: [
+        "Public web, forum, regulatory RSS, and app-store feeds reflect publicly visible complaints and may under-represent private enterprise procurement.",
+        "Nothing in this report constitutes licensed legal, tax, financial, or medical advice.",
+      ],
+    },
     marketCostBenchmark,
     top5MarketingEconomics,
     categoryBreakdown,
@@ -872,12 +930,17 @@ export function buildMarkdownAuditExport(input: {
   const lines: string[] = [];
   const mkt = input.report.marketCostBenchmark;
 
+  const meta = input.report.reportMetadata;
   lines.push(
     `# Country-First GTM Validation & Market Intelligence Report — ${input.scan.countryName} (${input.scan.countryCode})`
   );
   lines.push(`- **Scan ID:** \`${input.scan.id}\``);
-  lines.push(`- **Generated At:** ${input.scan.createdAt}`);
+  lines.push(`- **Report Version:** \`v${meta.reportVersion}\` · **Scoring Methodology:** \`v${meta.scoringMethodologyVersion}\``);
+  lines.push(`- **Research Date:** ${meta.researchDate} (${meta.dataFreshnessLabel})`);
+  lines.push(`- **Benchmark Classification:** ${meta.benchmarkClassificationLabel} (Updated ${mkt.provenance?.lastUpdated ?? "2026-11-01"})`);
   lines.push(`- **Total Verified Problems Collected:** ${input.report.part1Breakdown.totalItems}`);
+  lines.push(`- **Assumptions:** ${meta.assumptions.join(" ")}`);
+  lines.push(`- **Limitations:** ${meta.limitations.join(" ")}`);
   lines.push("");
 
   if (input.report.step1Foundation) {
@@ -1044,7 +1107,11 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
       "Business Idea",
       "Forcing Event",
       "Domain Host",
+      "Source Title",
+      "Source Type",
+      "Verification Status",
       "Published Date",
+      "Retrieved At",
       "English Summary",
       "Native Excerpt",
       "Source URL",
@@ -1065,7 +1132,11 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
         escapeCsv(item.businessIdea),
         escapeCsv(item.hasHardForcingEvent ? "YES" : "NO"),
         escapeCsv(item.domainHost),
+        escapeCsv(item.sourceTitle),
+        escapeCsv(item.sourceType),
+        escapeCsv(item.verificationStatus),
         escapeCsv(item.publishedDate ?? ""),
+        escapeCsv(item.retrievedAt),
         escapeCsv(item.englishSummary),
         escapeCsv(item.nativeExcerpt),
         escapeCsv(item.sourceUrl),

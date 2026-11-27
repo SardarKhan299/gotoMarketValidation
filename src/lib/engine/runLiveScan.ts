@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { ensureCountryPacksSeeded, getCloudflareEnv, type AppDb } from "@/db";
 import {
   competitorAudits,
@@ -6,15 +6,23 @@ import {
   queryLogs,
   scans,
   top5Candidates,
+  type EvidenceSourceType,
+  type ScanStatusValue,
 } from "@/db/schema";
 import { resolveDynamicCountryPack } from "@/db/seedCountryPacks";
-import { evaluateHarvestedBatch } from "@/lib/engine/evaluateBatch";
+import {
+  evaluateHarvestedBatch,
+  SCORING_RULE_VERSION,
+} from "@/lib/engine/evaluateBatch";
+import { stripBracketPrefixes } from "@/lib/engine/problemCategories";
 import { harvestCompetitorsForTop5 } from "@/lib/harvester/competitorHarvester";
 import {
   harvestCountryEvidence,
+  type HarvestResult,
   type LiveSourceStats,
   type TargetPlatform,
 } from "@/lib/harvester/countryHarvester";
+import { DEFAULT_WORKSPACE_ID, sanitizePublicError } from "@/lib/security/session";
 
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -27,45 +35,151 @@ function chunkArray<T>(items: T[], size: number): T[][] {
 export async function resolveApiKeys(): Promise<{
   serperApiKey?: string;
   geminiApiKey?: string;
+  stripeSecretKey?: string;
 }> {
   let serperApiKey = process.env.SERPER_API_KEY;
   let geminiApiKey = process.env.GEMINI_API_KEY;
+  let stripeSecretKey = process.env.STRIPE_SECRET_KEY;
   try {
     const env = (await getCloudflareEnv()) as unknown as Record<string, unknown>;
     if (typeof env.SERPER_API_KEY === "string") serperApiKey = env.SERPER_API_KEY;
     if (typeof env.GEMINI_API_KEY === "string") geminiApiKey = env.GEMINI_API_KEY;
+    if (typeof env.STRIPE_SECRET_KEY === "string") stripeSecretKey = env.STRIPE_SECRET_KEY;
   } catch {
     // Fallback to process.env
   }
-  return { serperApiKey, geminiApiKey };
+  return { serperApiKey, geminiApiKey, stripeSecretKey };
 }
+
+function classifyEvidenceSourceType(
+  domainHost: string,
+  evidenceClass: string
+): EvidenceSourceType {
+  const h = domainHost.toLowerCase();
+  if (evidenceClass === "E") return "user_assumption";
+  if (
+    h.includes("worldbank.org") ||
+    h.includes("europa.eu") ||
+    h.includes("ons.gov.uk") ||
+    h.includes("data.gov") ||
+    h.includes("wikidata.org") ||
+    h.includes("developer.apple.com") ||
+    h === "play.google" ||
+    /\.(gov|gouv|govt)(\.[a-z]{2})?$/.test(h)
+  ) {
+    return "verified_source_fact";
+  }
+  return "observed_market_data";
+}
+
+function deriveSourceTitle(text: string, fallbackHost: string): string {
+  const cleaned = stripBracketPrefixes(text).replace(/\s+/g, " ").trim();
+  if (!cleaned) return fallbackHost;
+  const splitDash = cleaned.split(/\s+[—–:]\s+/)[0] ?? cleaned;
+  return splitDash.slice(0, 140);
+}
+
+const EMPTY_SOURCE_STATS: LiveSourceStats = {
+  serperHits: 0,
+  redditHits: 0,
+  appleRssHits: 0,
+  playStoreHits: 0,
+  fdroidHits: 0,
+  googleNewsHits: 0,
+  hackerNewsHits: 0,
+  stackExchangeHits: 0,
+  githubHits: 0,
+  openDataHits: 0,
+  classCounts: { A: 0, B: 0, C: 0, D: 0 },
+  totalLiveFetched: 0,
+  queriesExecuted: 0,
+  serperEnabled: false,
+};
 
 export interface LiveScanOutcome {
   ok: boolean;
+  deduplicated?: boolean;
   scanId: string;
   countryCode: string;
   countryName: string;
-  status: "completed" | "failed";
+  status: ScanStatusValue;
   totalCollected: number;
   top5Count: number;
+  scoringVersion: string;
   liveSourceStats: LiveSourceStats;
+  providerDiagnostics?: string;
   error?: string;
 }
 
-/**
- * Executes a 100% live on-the-go scan for a single Tier-1 country and persists
- * results, query logs, Top 5 candidates, and live Class D competitor audits to D1.
- */
-export async function executeAndPersistLiveScan(options: {
+export interface ExecuteLiveScanOptions {
   db: AppDb;
   countryCode: string;
   platforms: TargetPlatform[];
   customTopic?: string;
-}): Promise<LiveScanOutcome> {
-  const normalizedCode = options.countryCode.toUpperCase();
+  targetCustomer?: string;
+  objective?: string;
+  workspaceId?: string;
+  userId?: string;
+  idempotencyKey?: string;
+  jobId?: string;
+  harvestOverride?: (args: {
+    countryCode: string;
+    platforms: TargetPlatform[];
+    customTopic?: string;
+    serperApiKey?: string;
+  }) => Promise<HarvestResult>;
+}
+
+/**
+ * Executes a live scan for a single country and persists results, provenance metadata,
+ * query logs, Top 5 candidates, and Class D competitor audits to D1.
+ */
+export async function executeAndPersistLiveScan(
+  options: ExecuteLiveScanOptions
+): Promise<LiveScanOutcome> {
+  const normalizedCode = options.countryCode.trim().toUpperCase();
   const countryPack = resolveDynamicCountryPack(normalizedCode);
+  const workspaceId = options.workspaceId || DEFAULT_WORKSPACE_ID;
+  const userId = options.userId || "workspace-owner";
 
   await ensureCountryPacksSeeded(options.db);
+
+  // Idempotency guard: prevent duplicate scan creation on retries or double clicks
+  if (options.idempotencyKey) {
+    const [existing] = await options.db
+      .select()
+      .from(scans)
+      .where(
+        and(
+          eq(scans.workspaceId, workspaceId),
+          eq(scans.idempotencyKey, options.idempotencyKey),
+          inArray(scans.status, ["queued", "running", "completed", "completed_with_errors"])
+        )
+      )
+      .orderBy(desc(scans.createdAt))
+      .limit(1);
+
+    if (existing) {
+      const [candCount] = await options.db
+        .select({ cnt: count() })
+        .from(top5Candidates)
+        .where(eq(top5Candidates.scanId, existing.id));
+
+      return {
+        ok: existing.status !== "failed" && existing.status !== "cancelled",
+        deduplicated: true,
+        scanId: existing.id,
+        countryCode: existing.countryCode,
+        countryName: existing.countryName,
+        status: existing.status,
+        totalCollected: existing.totalCollected,
+        top5Count: Number(candCount?.cnt ?? 0),
+        scoringVersion: existing.scoringVersion || SCORING_RULE_VERSION,
+        liveSourceStats: EMPTY_SOURCE_STATS,
+      };
+    }
+  }
+
   const { serperApiKey, geminiApiKey } = await resolveApiKeys();
 
   const scanId = `scan_${countryPack.code.toLowerCase()}_${crypto.randomUUID().slice(0, 8)}`;
@@ -73,17 +187,26 @@ export async function executeAndPersistLiveScan(options: {
 
   await options.db.insert(scans).values({
     id: scanId,
-    userId: "workspace-owner",
+    userId,
+    workspaceId,
     countryCode: countryPack.code,
     countryName: countryPack.name,
     platformsJson: JSON.stringify(options.platforms),
+    customTopic: options.customTopic ?? null,
+    targetCustomer: options.targetCustomer ?? null,
+    objective: options.objective ?? null,
+    idempotencyKey: options.idempotencyKey ?? null,
+    jobId: options.jobId ?? null,
     status: "running",
     totalCollected: 0,
+    scoringVersion: SCORING_RULE_VERSION,
     createdAt: nowIso,
+    updatedAt: nowIso,
   });
 
   try {
-    const harvested = await harvestCountryEvidence({
+    const harvestFn = options.harvestOverride ?? harvestCountryEvidence;
+    const harvested = await harvestFn({
       countryCode: countryPack.code,
       platforms: options.platforms,
       customTopic: options.customTopic,
@@ -91,7 +214,6 @@ export async function executeAndPersistLiveScan(options: {
     });
 
     if (harvested.items.length === 0) {
-      // Persist query execution logs even on 0 hits for full audit transparency
       const emptyLogs = harvested.queryLogs.map((q, idx) => ({
         id: `${scanId}_q_${String(idx + 1).padStart(3, "0")}`,
         scanId,
@@ -106,9 +228,16 @@ export async function executeAndPersistLiveScan(options: {
         await options.db.insert(queryLogs).values(batch);
       }
 
+      const safeErr = `Live search executed ${harvested.queryLogs.length} real endpoints for ${countryPack.name} but returned 0 live items (${harvested.fetchDiagnostics || "check outbound network connectivity or adjust search topic"}).`;
+
       await options.db
         .update(scans)
-        .set({ status: "failed", totalCollected: 0 })
+        .set({
+          status: "failed",
+          totalCollected: 0,
+          errorMessage: safeErr,
+          updatedAt: new Date().toISOString(),
+        })
         .where(eq(scans.id, scanId));
 
       return {
@@ -119,8 +248,10 @@ export async function executeAndPersistLiveScan(options: {
         status: "failed",
         totalCollected: 0,
         top5Count: 0,
+        scoringVersion: SCORING_RULE_VERSION,
         liveSourceStats: harvested.liveSourceStats,
-        error: `Live search executed ${harvested.queryLogs.length} real endpoints for ${countryPack.name} but returned 0 live items (${harvested.fetchDiagnostics || "check outbound network connectivity or adjust search topic"}).`,
+        providerDiagnostics: harvested.fetchDiagnostics,
+        error: safeErr,
       };
     }
 
@@ -131,13 +262,16 @@ export async function executeAndPersistLiveScan(options: {
       geminiApiKey,
     });
 
-    const competitorResult = await harvestCompetitorsForTop5({
-      countryCode: countryPack.code,
-      countryName: countryPack.name,
-      top5Candidates: evaluated.top5Candidates,
-      serperApiKey,
-    });
+    const competitorResult = options.harvestOverride
+      ? { auditsByTheme: {}, competitorQueryLogs: [] }
+      : await harvestCompetitorsForTop5({
+          countryCode: countryPack.code,
+          countryName: countryPack.name,
+          top5Candidates: evaluated.top5Candidates,
+          serperApiKey,
+        });
 
+    const retrievedAtIso = new Date().toISOString();
     const evidenceRows = evaluated.scrubbedItems.map((item) => ({
       id: `${scanId}_${item.evidenceCode.toLowerCase()}`,
       scanId,
@@ -145,9 +279,16 @@ export async function executeAndPersistLiveScan(options: {
       platform: item.platform,
       evidenceClass: item.evidenceClass,
       themeSlug: item.themeSlug,
+      sourceTitle: deriveSourceTitle(
+        item.englishTranslation || item.nativeExcerpt,
+        item.domainHost
+      ),
       sourceUrl: item.sourceUrl,
       domainHost: item.domainHost,
       publishedDate: item.publishedDate,
+      retrievedAt: retrievedAtIso,
+      sourceType: classifyEvidenceSourceType(item.domainHost, item.evidenceClass),
+      verificationStatus: "public_url_verified",
       nativeExcerpt: item.nativeExcerpt,
       englishTranslation: item.englishTranslation,
       hasHardForcingEvent: item.hasHardForcingEvent,
@@ -217,11 +358,26 @@ export async function executeAndPersistLiveScan(options: {
       }
     }
 
+    const zeroHitQueries = harvested.queryLogs.filter((q) => q.resultsCount === 0).length;
+    const hasHeavyProviderErrors =
+      Boolean(harvested.fetchDiagnostics && harvested.fetchDiagnostics !== "none") &&
+      harvested.queryLogs.length > 0 &&
+      zeroHitQueries / harvested.queryLogs.length >= 0.75;
+
+    const finalStatus: ScanStatusValue = hasHeavyProviderErrors
+      ? "completed_with_errors"
+      : "completed";
+    const partialWarning = hasHeavyProviderErrors
+      ? `Completed with partial provider errors: ${harvested.fetchDiagnostics}`
+      : null;
+
     await options.db
       .update(scans)
       .set({
-        status: "completed",
+        status: finalStatus,
         totalCollected: evidenceRows.length,
+        errorMessage: partialWarning,
+        updatedAt: new Date().toISOString(),
       })
       .where(eq(scans.id, scanId));
 
@@ -230,15 +386,22 @@ export async function executeAndPersistLiveScan(options: {
       scanId,
       countryCode: countryPack.code,
       countryName: countryPack.name,
-      status: "completed",
+      status: finalStatus,
       totalCollected: evidenceRows.length,
       top5Count: evaluated.top5Candidates.length,
+      scoringVersion: SCORING_RULE_VERSION,
       liveSourceStats: harvested.liveSourceStats,
+      providerDiagnostics: harvested.fetchDiagnostics,
     };
   } catch (err) {
+    const safeMsg = sanitizePublicError(err, "Live scan failed unexpectedly");
     await options.db
       .update(scans)
-      .set({ status: "failed" })
+      .set({
+        status: "failed",
+        errorMessage: safeMsg,
+        updatedAt: new Date().toISOString(),
+      })
       .where(eq(scans.id, scanId));
     throw err;
   }

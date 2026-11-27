@@ -6,6 +6,11 @@ import { getCloudflareEnv, getDb } from "@/db";
 import { scans, top5Candidates, validationLeads, validationPages } from "@/db/schema";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import { buildPitchKitForCandidate } from "@/lib/engine/pitchKitGenerator";
+import {
+  resolveWorkspaceSession,
+  sanitizePublicError,
+  verifyScanAccess,
+} from "@/lib/security/session";
 
 const CreateValidationSchema = z.object({
   candidateId: z.string().min(1),
@@ -76,6 +81,22 @@ export async function POST(request: Request) {
       .where(eq(scans.id, candidate.scanId))
       .limit(1);
 
+    if (scan) {
+      const session = await resolveWorkspaceSession(request);
+      const access = await verifyScanAccess({
+        db,
+        scan,
+        session,
+        requireWrite: true,
+      });
+      if (!access.allowed) {
+        return NextResponse.json(
+          { error: access.reason || "Forbidden: cannot generate validation page for this scan" },
+          { status: 403 }
+        );
+      }
+    }
+
     const countryCode = scan?.countryCode ?? "US";
     const countryName = scan?.countryName ?? "United States";
 
@@ -106,8 +127,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to generate validation page & pitch kit",
-        details: error instanceof Error ? error.message : String(error),
+        error: sanitizePublicError(error, "Failed to generate validation page & pitch kit"),
       },
       { status: 500 }
     );
@@ -308,8 +328,7 @@ export async function PATCH(request: Request) {
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to update validation tracker",
-        details: error instanceof Error ? error.message : String(error),
+        error: sanitizePublicError(error, "Failed to update validation tracker"),
       },
       { status: 500 }
     );

@@ -1,5 +1,21 @@
 import { resolveDynamicCountryPack } from "@/db/seedCountryPacks";
 
+export type BenchmarkDataClassification =
+  | "third_party_estimate"
+  | "model_estimate";
+
+export interface BenchmarkProvenanceMeta {
+  classification: BenchmarkDataClassification;
+  observedVsEstimatedLabel: "Third-Party Planning Estimate" | "Internal FX Model Estimate";
+  source: string;
+  period: string;
+  lastUpdated: string;
+  freshnessPolicyDays: number;
+  isStale: boolean;
+  confidenceLabel: string;
+  scopeAndAssumptions: string;
+}
+
 export interface MarketCostBenchmark {
   countryCode: string;
   countryName: string;
@@ -11,11 +27,14 @@ export interface MarketCostBenchmark {
   avgIosCpi: string;
   avgAndroidCpi: string;
   costPer1000MobileInstalls: string;
+  paid1000InstallsCost?: string;
+  blended1000InstallsCost?: string;
   localizationAndComplianceSetupCost: string;
   minGate2ValidationSprintCost: string;
   recommendedMonthlyLaunchBudget: string;
   marketCompetitivenessIndex: string;
   localPaymentAndTrustRequirements: string;
+  provenance?: BenchmarkProvenanceMeta;
 }
 
 export interface KeywordRankingCostItem {
@@ -1428,12 +1447,85 @@ const THEME_ECONOMICS_MAP: Record<string, ProductMarketingEconomics> = {
   },
 };
 
-export function getMarketCostBenchmark(countryCode: string): MarketCostBenchmark {
+export const BENCHMARK_LAST_UPDATED_ISO = "2026-11-01";
+export const BENCHMARK_FRESHNESS_POLICY_DAYS = 90;
+
+export function isBenchmarkDateStale(
+  lastUpdatedIso: string,
+  policyDays = BENCHMARK_FRESHNESS_POLICY_DAYS,
+  nowMs = Date.now()
+): boolean {
+  const parsed = Date.parse(lastUpdatedIso);
+  if (Number.isNaN(parsed)) return true;
+  return nowMs - parsed > policyDays * 24 * 60 * 60 * 1000;
+}
+
+export function splitPaidAndBlendedInstallCosts(combined: string): {
+  paid: string;
+  blended: string;
+} {
+  const parts = combined.split("•").map((s) => s.trim());
+  const paid = (parts[0] ?? combined).replace(/\s*\(Paid.*\)$/i, "").trim();
+  const blended = (parts[1] ?? parts[0] ?? combined)
+    .replace(/\s*\(Blended.*\)$/i, "")
+    .trim();
+  return { paid, blended };
+}
+
+export function formatIsoCurrencyAmount(
+  amount: number,
+  currencyCode: string,
+  locale = "en-US"
+): string {
+  const iso = currencyCode.trim().toUpperCase();
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: iso,
+      currencyDisplay: "code",
+      maximumFractionDigits: amount >= 100 ? 0 : 2,
+    }).format(amount);
+  } catch {
+    return `${iso} ${amount.toLocaleString("en-US")}`;
+  }
+}
+
+export function getMarketCostBenchmark(
+  countryCode: string,
+  nowMs = Date.now()
+): MarketCostBenchmark {
   const code = countryCode.trim().toUpperCase();
+  const stale = isBenchmarkDateStale(
+    BENCHMARK_LAST_UPDATED_ISO,
+    BENCHMARK_FRESHNESS_POLICY_DAYS,
+    nowMs
+  );
+
   if (MARKET_COST_BENCHMARKS[code]) {
-    return MARKET_COST_BENCHMARKS[code];
+    const base = MARKET_COST_BENCHMARKS[code];
+    const split = splitPaidAndBlendedInstallCosts(base.costPer1000MobileInstalls);
+    return {
+      ...base,
+      paid1000InstallsCost: split.paid,
+      blended1000InstallsCost: split.blended,
+      provenance: {
+        classification: "third_party_estimate",
+        observedVsEstimatedLabel: "Third-Party Planning Estimate",
+        source:
+          "Published industry ad-benchmark ranges (Google Search Ads, Apple Search Ads, Google App Campaigns)",
+        period: "2026-Q4",
+        lastUpdated: BENCHMARK_LAST_UPDATED_ISO,
+        freshnessPolicyDays: BENCHMARK_FRESHNESS_POLICY_DAYS,
+        isStale: stale,
+        confidenceLabel: "Planning Estimate — Validate empirically via 14-day Gate 2 test",
+        scopeAndAssumptions:
+          "Assumes B2B/prosumer SaaS & utility app category averages; Blended CPI assumes ~50% organic ASO share.",
+      },
+    };
   }
   const dyn = resolveDynamicCountryPack(code);
+  const fallbackCombined = "$1,275 (Paid) • $640 (Blended w/ ASO)";
+  const split = splitPaidAndBlendedInstallCosts(fallbackCombined);
   return {
     countryCode: dyn.code,
     countryName: dyn.name,
@@ -1444,12 +1536,26 @@ export function getMarketCostBenchmark(countryCode: string): MarketCostBenchmark
     avgAppStoreCpa: "$2.60",
     avgIosCpi: "$1.60 / install",
     avgAndroidCpi: "$0.95 / install",
-    costPer1000MobileInstalls: "$1,275 (Paid) • $640 (Blended w/ ASO)",
+    costPer1000MobileInstalls: fallbackCombined,
+    paid1000InstallsCost: split.paid,
+    blended1000InstallsCost: split.blended,
     localizationAndComplianceSetupCost: `$450 (${dyn.name} local tax & privacy compliance copy)`,
     minGate2ValidationSprintCost: "$240 – $380",
     recommendedMonthlyLaunchBudget: "$950 / month",
     marketCompetitivenessIndex: `Dynamic runtime market (${dyn.name}) with localized ${dyn.language} advantage`,
     localPaymentAndTrustRequirements: `Local currency pricing (${dyn.currency}), national tax/privacy disclosures for ${dyn.name}`,
+    provenance: {
+      classification: "model_estimate",
+      observedVsEstimatedLabel: "Internal FX Model Estimate",
+      source: "Internal baseline USD model fallback (uncalibrated market)",
+      period: "2026-Q4",
+      lastUpdated: BENCHMARK_LAST_UPDATED_ISO,
+      freshnessPolicyDays: BENCHMARK_FRESHNESS_POLICY_DAYS,
+      isStale: stale,
+      confidenceLabel: "Low Confidence — Uncalibrated Runtime Fallback",
+      scopeAndAssumptions:
+        "Uncalibrated fallback for markets outside the 50-country catalog; do not treat as measured ad spend.",
+    },
   };
 }
 

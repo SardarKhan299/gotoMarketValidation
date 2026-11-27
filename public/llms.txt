@@ -1,21 +1,22 @@
 # GTM Validation Engine — Country-First Market Intelligence & GTM Cost Engine
 
-> Full-stack SaaS market intelligence platform that harvests 150–200 country-locked product problems across Web/SaaS, Android, and iOS, scores them using a deterministic 0–100 Kill-Switch Engine, calculates SEO keyword ranking costs and mobile app CPI budgets, and deploys hosted Gate 2 validation landing pages.
+> Full-stack SaaS market intelligence platform across 50 Tier-1 to Tier-4 countries that harvests live public product problems across Web / SaaS, Android, and iOS, scores them using a deterministic 0–100 Kill-Switch Engine (v1.0.0), models planning SEO keyword costs and mobile app CPI benchmarks, and deploys hosted Gate 2 validation landing pages.
 
 ## Core Capabilities
-- **150–200 Country-Locked Problem Harvester:** Collects verified user pain (Class A), national tax/regulatory forcing events (Class B), open government statistics (Class C), and Class D competitor pricing/review weaknesses across NL, DE, UK, US, and AE.
-- **Deterministic 0–100 Kill-Switch Scorer:** `(Pain*5) + (WTP*4) + (Freq*3) + (Whitespace*3) + (Organic*3) + (Urgency*2)` with automatic cap at `49` (`No-Go`) if `organic === 1` or `triggersLegalLiability === true`.
-- **Market, SEO & Mobile CPI Economics:** Computes Search CPC, B2B Social CPM, iOS App Store CPI (ASA), Android Google Play CPI, 1,000-install budgets, target buyer SEO keywords with ranking playbooks, and LTV:CAC ratios.
-- **Alex Cowan 4-Pillar Pitch & Gate 2 Validation Pages:** Generates localized outreach DMs, 15-minute past-behavior interview scripts, and public `/v/[slug]` pages with a 5-question diagnostic calculator and refundable deposit checkout.
+- **Live Country-Locked Problem Harvester (50 Markets, Tiers 1–4):** Queries live public user discussions & storefront reviews (Class A), national tax/regulatory forcing events (Class B), open government statistics (Class C), and Class D competitor metadata within Cloudflare Workers subrequest budgets.
+- **Deterministic 0–100 Kill-Switch Scorer (v1.0.0):** `(Pain*5) + (WTP*4) + (Freq*3) + (Whitespace*3) + (Organic*3) + (Urgency*2)` with automatic cap at `49` (`No-Go`) if `organic === 1` or `triggersLegalLiability === true`.
+- **Market, SEO & Mobile CPI Planning Benchmarks:** Models country-level Search CPC, B2B Social CPM, iOS App Store CPI (ASA), Android Google Play CPI, separate 1,000 Paid vs Blended install budgets, target buyer SEO keywords, and LTV:CAC ratios (labeled with provenance & freshness metadata).
+- **Alex Cowan 4-Pillar Pitch & Gate 2 Validation Pages:** Generates localized outreach DMs, 15-minute past-behavior interview scripts, and `/v/[slug]` validation pages with diagnostic calculators, refundable deposit checkouts, and 1-click Art. 17 GDPR lead erasure.
 
-## Country Market Benchmarks (Canonical Keyword-Aligned Pages)
-- [Netherlands SaaS Market Validation & CPI Benchmarks](/markets/netherlands-saas-market-validation): Wet DBA, Salderingsregeling 2027, Urencriterium 1225, ACM sustainability claims.
-- [Germany SaaS Market Validation & CPI Benchmarks](/markets/germany-saas-market-validation): B2B E-Rechnung, Scheinselbständigkeit, DSGVO, ELSTER.
-- [UK SaaS Market Validation & CPI Benchmarks](/markets/uk-saas-market-validation): HMRC Making Tax Digital, IR35, DMCC subscriptions, ICO DSAR.
-- [US SaaS Market Validation & CPI Benchmarks](/markets/us-saas-market-validation): IRS 1099-K reconciliation, HIPAA BAA tracking, FTC Click-to-Cancel.
-- [UAE SaaS Market Validation & CPI Benchmarks](/markets/uae-saas-market-validation): UAE 9% Corporate Tax QFZP tracking, FTA e-Invoicing, Ejari compliance.
+## Flagship Country Market Briefs (50 Countries Available at /markets)
+- [Netherlands SaaS Market Validation & CPI Benchmarks](/markets/netherlands-saas-market-validation)
+- [Germany SaaS Market Validation & CPI Benchmarks](/markets/germany-saas-market-validation)
+- [UK SaaS Market Validation & CPI Benchmarks](/markets/uk-saas-market-validation)
+- [US SaaS Market Validation & CPI Benchmarks](/markets/us-saas-market-validation)
+- [UAE SaaS Market Validation & CPI Benchmarks](/markets/uae-saas-market-validation)
 
 ## Technical, OpenAPI & Crawler Discovery
+- [Authoritative Capabilities Manifest](/api/capabilities)
 - [OpenAPI 3.1 Specification](/api/openapi.json)
 - [Full Machine-Readable Product & Benchmark Spec](/llms-full.txt)
 - [XML Sitemap](/sitemap.xml)
