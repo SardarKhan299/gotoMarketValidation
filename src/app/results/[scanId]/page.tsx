@@ -15,6 +15,11 @@ import type {
   ValidationPageRow,
 } from "@/db/schema";
 import { ExecutionPhase56Panel } from "@/components/ExecutionPhase56Panel";
+import {
+  ErrorState,
+  PartialDataBanner,
+  PermissionDeniedState,
+} from "@/components/ui/StateViews";
 import type { TransparencyAuditReport } from "@/lib/engine/auditReportBuilder";
 import type { WhyChooseBreakdown } from "@/lib/engine/evaluateBatch";
 import type { InterviewQuestionItem } from "@/lib/engine/pitchKitGenerator";
@@ -33,7 +38,9 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
+  Link2,
   Loader2,
+  Lock,
   Printer,
   Rocket,
   Search,
@@ -46,6 +53,8 @@ import {
 
 interface ScanReportResponse {
   scan: ScanRow;
+  accessRole?: string;
+  viaShare?: boolean;
   top5Candidates: Top5CandidateRow[];
   competitorAudits: CompetitorAuditRow[];
   validationPages: ValidationPageRow[];
@@ -107,6 +116,11 @@ export default function ScanResultsPage() {
   const [data, setData] = useState<ScanReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isForbidden, setIsForbidden] = useState(false);
+  const [shareTokenParam, setShareTokenParam] = useState<string | null>(null);
+  const [quickShareUrl, setQuickShareUrl] = useState<string | null>(null);
+  const [creatingShare, setCreatingShare] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   const [primaryTab, setPrimaryTab] = useState<PrimaryReportTab>("opportunities");
   const [selectedRank, setSelectedRank] = useState<number>(1);
@@ -151,40 +165,57 @@ export default function ScanResultsPage() {
     });
   }, [primaryTab, detailTab]);
 
-  useEffect(() => {
-    async function fetchReport() {
-      if (!scanId) return;
-      setLoading(true);
-      try {
-        const res = await fetch(`/api/scans/${scanId}`);
-        const json = (await res.json()) as ScanReportResponse & {
-          error?: string;
-          details?: string;
-        };
-        if (!res.ok) {
-          throw new Error(json.details || json.error || "Failed to load scan report");
-        }
-        setData(json);
-        void fetch(`/api/execution?scanId=${scanId}`)
-          .then((r) => (r.ok ? (r.json() as Promise<{ trackers?: ExecutionTrackerRow[] }>) : null))
-          .then((execJson) => {
-            if (execJson?.trackers) {
-              const map: Record<string, ExecutionTrackerRow> = {};
-              for (const tr of execJson.trackers) {
-                map[tr.candidateId] = tr;
-              }
-              setTrackersByCandidate(map);
-            }
-          })
-          .catch(() => {});
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setLoading(false);
+  const loadReport = React.useCallback(async () => {
+    if (!scanId) return;
+    setLoading(true);
+    setError(null);
+    setIsForbidden(false);
+    const urlShare =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("share")
+        : null;
+    setShareTokenParam(urlShare);
+    const shareSuffix = urlShare ? `?share=${encodeURIComponent(urlShare)}` : "";
+    try {
+      const res = await fetch(`/api/scans/${scanId}${shareSuffix}`);
+      const json = (await res.json()) as ScanReportResponse & {
+        error?: string;
+        details?: string;
+      };
+      if (res.status === 403) {
+        setIsForbidden(true);
+        setError(json.error || "Access denied to this research snapshot");
+        return;
       }
+      if (!res.ok) {
+        throw new Error(json.details || json.error || "Failed to load scan report");
+      }
+      setData(json);
+      const execQuery = urlShare
+        ? `?scanId=${encodeURIComponent(scanId)}&share=${encodeURIComponent(urlShare)}`
+        : `?scanId=${encodeURIComponent(scanId)}`;
+      void fetch(`/api/execution${execQuery}`)
+        .then((r) => (r.ok ? (r.json() as Promise<{ trackers?: ExecutionTrackerRow[] }>) : null))
+        .then((execJson) => {
+          if (execJson?.trackers) {
+            const map: Record<string, ExecutionTrackerRow> = {};
+            for (const tr of execJson.trackers) {
+              map[tr.candidateId] = tr;
+            }
+            setTrackersByCandidate(map);
+          }
+        })
+        .catch(() => {});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
     }
-    fetchReport();
   }, [scanId]);
+
+  useEffect(() => {
+    void loadReport();
+  }, [loadReport]);
 
   useEffect(() => {
     if (!drawerCandidate) return;
@@ -300,29 +331,64 @@ export default function ScanResultsPage() {
     );
   }
 
+  if (isForbidden) {
+    return (
+      <PermissionDeniedState
+        title="Snapshot access restricted"
+        message={
+          error ||
+          "This scan belongs to a different workspace or its client share link has expired or been revoked."
+        }
+      />
+    );
+  }
+
   if (error || !data) {
     return (
-      <div
-        role="alert"
-        className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-xs text-rose-900"
-      >
-        <div className="font-semibold">Unable to load scan report</div>
-        <p className="mt-1">{error ?? "Unknown error"}</p>
-        <Link
-          href="/"
-          className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to Workspace
-        </Link>
-      </div>
+      <ErrorState
+        title="Unable to load scan report"
+        message={error ?? "Unknown error"}
+        onRetry={() => void loadReport()}
+      />
     );
   }
 
   const { scan, top5Candidates, competitorAudits, transparencyReport } = data;
+  const isReadOnlyViewer =
+    Boolean(data.viaShare) || data.accessRole === "read_only_client";
+  const canCreateShare =
+    !data.viaShare && (data.accessRole === "owner" || data.accessRole === "admin");
+  const exportShareParam = shareTokenParam
+    ? `&share=${encodeURIComponent(shareTokenParam)}`
+    : "";
   const mkt = transparencyReport.marketCostBenchmark;
+  const reportMeta = transparencyReport.reportMetadata;
   const activeCandidate =
     top5Candidates.find((c) => c.rank === selectedRank) ?? top5Candidates[0];
+
+  const handleQuickCreateShare = async () => {
+    setCreatingShare(true);
+    try {
+      const res = await fetch(`/api/scans/${scan.id}/shares`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: `${scan.countryCode} client link`,
+          expiresInDays: 14,
+          role: "read_only_client",
+        }),
+      });
+      const json = (await res.json()) as { share?: { shareUrl?: string } };
+      if (res.ok && json.share?.shareUrl) {
+        setQuickShareUrl(json.share.shareUrl);
+        void navigator.clipboard?.writeText(json.share.shareUrl);
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2500);
+      }
+    } finally {
+      setCreatingShare(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -341,6 +407,12 @@ export default function ScanResultsPage() {
             <span className="font-mono text-slate-700">{scan.id}</span>
             <span aria-hidden="true">·</span>
             <span>{new Date(scan.createdAt).toLocaleDateString()}</span>
+            {isReadOnlyViewer && (
+              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                Read-only client view
+              </span>
+            )}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
@@ -354,9 +426,20 @@ export default function ScanResultsPage() {
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2.5">
+          {canCreateShare && (
+            <button
+              type="button"
+              disabled={creatingShare}
+              onClick={() => void handleQuickCreateShare()}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-800 transition hover:bg-blue-100"
+            >
+              <Link2 className="h-4 w-4" aria-hidden="true" />
+              <span>{copiedShare ? "Copied 14d share URL" : "Share client link"}</span>
+            </button>
+          )}
           <a
-            href={`/api/scans/${scan.id}?format=markdown`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+            href={`/api/scans/${scan.id}?format=markdown${exportShareParam}`}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
           >
             <FileText className="h-4 w-4 text-slate-600" aria-hidden="true" />
             <span>Markdown (.md)</span>
@@ -364,20 +447,61 @@ export default function ScanResultsPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
           >
             <Printer className="h-4 w-4 text-blue-700" aria-hidden="true" />
             <span>Print / PDF Dossier</span>
           </button>
           <a
-            href={`/api/scans/${scan.id}?format=csv`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
+            href={`/api/scans/${scan.id}?format=csv${exportShareParam}`}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
             <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
             <span>CSV ({transparencyReport.part1Breakdown.totalItems})</span>
           </a>
         </div>
       </div>
+
+      {quickShareUrl && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-950">
+          <span className="truncate font-mono text-[11px]">
+            Active 14-day read-only link (manage/revoke under Workspace → Reports): {quickShareUrl}
+          </span>
+        </div>
+      )}
+
+      {scan.status === "completed_with_errors" && (
+        <PartialDataBanner
+          message={
+            scan.errorMessage ||
+            "This scan completed with partial upstream provider errors; all verified findings were preserved."
+          }
+        />
+      )}
+
+      {/* Report Provenance, Freshness & Methodology Metadata */}
+      {reportMeta && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono font-semibold text-slate-900">
+              Report v{reportMeta.reportVersion}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono font-semibold text-slate-900">
+              Scoring Rule v{reportMeta.scoringMethodologyVersion}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{reportMeta.dataFreshnessLabel}</span>
+          </div>
+          <div>
+            Benchmarks:{" "}
+            <strong className="font-medium text-slate-800">
+              {reportMeta.benchmarkClassificationLabel}
+            </strong>{" "}
+            (Updated {mkt.provenance?.lastUpdated ?? "2026-11-01"})
+          </div>
+        </div>
+      )}
 
       {/* 4 Key KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

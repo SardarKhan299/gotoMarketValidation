@@ -3,11 +3,12 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Languages, ShieldCheck } from "lucide-react";
+import { Languages } from "lucide-react";
 import { ALL_COUNTRY_LIST } from "@/db/seedCountryPacks";
 import { LanguageProvider, useI18n } from "@/lib/i18n/LanguageContext";
 import { LANGUAGE_OPTIONS, type SupportedLang } from "@/lib/i18n/translations";
 import { AnalyticsTracker } from "@/components/AnalyticsTracker";
+import { TermHelpPill } from "@/components/ui/StateViews";
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const { lang, setLang, t } = useI18n();
@@ -61,16 +62,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
-                Markets ({ALL_COUNTRY_LIST.length})
+                Market Intelligence ({ALL_COUNTRY_LIST.length})
               </Link>
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs">
-            <span className="hidden items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] font-medium text-slate-700 md:inline-flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-              <span>{t.gdprBadge}</span>
-            </span>
+          <div className="flex items-center gap-2 text-xs">
+            <div className="hidden items-center gap-1.5 lg:inline-flex">
+              <TermHelpPill
+                term="Cloudflare D1"
+                explanation="Cloudflare D1 serverless SQLite storage: persists workspace scans, durable research jobs, and validation leads."
+              />
+              <TermHelpPill
+                term="PII Redacted"
+                explanation="Deterministic text scrubber masks email addresses, IBANs, phone numbers, and @handles before saving excerpts. Does not constitute legal GDPR certification."
+              />
+            </div>
 
             <div className="flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 transition hover:bg-slate-50 focus-within:border-blue-700 focus-within:ring-2 focus-within:ring-blue-700/20">
               <label htmlFor="ui-language-select" className="sr-only">
