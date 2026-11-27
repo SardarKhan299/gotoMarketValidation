@@ -61,3 +61,13 @@ Cause: Could not find DevToolsActivePort for chrome at /Users/sardarkhan/Library
 To run interactive Chrome visual QA at any time before production deployment:
 1. Open Google Chrome and enable remote debugging at `chrome://inspect/#remote-debugging`.
 2. Start the production preview (`npm run start`) or ask the agent to resume the browser QA verification.
+
+---
+
+## Live Smoke Results (2026-11-27, Version b0883dec)
+
+- `/` 200, security headers present; `/api/capabilities` 50 markets (16/12/12/10), scoring 1.0.0; `/api/scans` 4 tiers, 2 existing scans preserved
+- `/sitemap.xml` 54 URLs, 0 private; `/api/openapi.json` documents `/api/jobs`
+- Live job (NL, Web/SaaS): created 201, step 200, 23 items collected, status `completed_with_errors` (failed=0); cross-workspace read 403
+- Open item: `completed_with_errors` with `failed=0` and 23 items (vs ~105 earlier) suggests partial provider throttling; investigate
+- Browser/responsive QA still pending (Chrome remote debugging not enabled)

@@ -73,3 +73,13 @@ Because `drizzle/0005_production_foundations.sql` is strictly additive (new null
 ```bash
 ./node_modules/.bin/wrangler d1 time-travel restore gtm-engine-db --bookmark=<PRE_DEPLOY_BOOKMARK>
 ```
+
+---
+
+## Production Deployment Record (2026-11-27)
+
+- Pre-deploy D1 export: `backups/pre-phase9-2026-11-27.sql` (git-ignored)
+- `WORKSPACE_SESSION_SECRET` set via wrangler secret
+- D1 migration `0005_production_foundations.sql` applied to remote `gtm-engine-db`
+- Worker deployed: Version ID `b0883dec-78fd-495a-854e-479250191467`
+- **Rollback target:** `wrangler rollback 46824ed5-240b-46b4-a288-0d9bb145a0db` (migration is additive, safe)
