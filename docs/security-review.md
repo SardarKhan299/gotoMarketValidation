@@ -19,8 +19,10 @@
 ## 2. Residual Risks & Operational Recommendations
 
 1. **Production Signing Secret (`WORKSPACE_AUTH_SECRET`):**
-   - In local dev without `WORKSPACE_AUTH_SECRET`, `session.ts` uses a deterministic local fallback key so development and tests work out of the box. Before onboarding external multi-tenant clients in production, set a strong random 32+ byte secret via `./node_modules/.bin/wrangler secret put WORKSPACE_AUTH_SECRET`.
-2. **Identity Provider (IdP) Authentication:**
+   - **Provisioned in Cloudflare Production (`2026-11-27`):** Set as a 32-byte cryptographically random Wrangler secret on `gtm-validation-engine` (legacy `WORKSPACE_SESSION_SECRET` removed). Local development without `WORKSPACE_AUTH_SECRET` continues to use a deterministic dev fallback so unit/integration tests run out of the box.
+2. **Dependency Vulnerability Audit (`npm audit --omit=dev`, `2026-11-27`):**
+   - Result: `0` critical, `1` high, `1` moderate, `0` low (`2` total across transitive production dependencies). Review and patch during routine Next.js / `@opennextjs/cloudflare` minor upgrades.
+3. **Identity Provider (IdP) Authentication:**
    - Current workspace switching (`/api/workspace`) is designed for single-team / operator-controlled client workspaces without user password registration. If untrusted public multi-user SaaS sign-ups are introduced later, gate `POST /api/workspace` behind Cloudflare Access (Zero Trust) or an OAuth/OIDC provider (e.g., Auth0 / Clerk).
-3. **GDPR Badge Honesty:**
+4. **GDPR Badge Honesty:**
    - Replaced the ambiguous header `"GDPR Scrubbed"` claim with accurate, interactive help pills (`Cloudflare D1` & `PII Redacted`) clarifying that regex PII masking is a technical data-minimization control, not legal GDPR certification.

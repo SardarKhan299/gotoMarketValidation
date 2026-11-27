@@ -1211,13 +1211,18 @@ async function fetchLiveStep1PortalsAndMacroContext(
     },
   ];
 
+  const activeGnewsSpecs = isCloudflareWorkersRuntime()
+    ? gnewsSpecs.slice(0, 2)
+    : gnewsSpecs;
+  const glUpper = pack.gl.toUpperCase();
+
   await Promise.all([
     wikidataTask,
-    ...gnewsSpecs.map(async (spec) => {
+    ...activeGnewsSpecs.map(async (spec) => {
       const endpoint = `https://news.google.com/rss/search?q=${encodeURIComponent(
         spec.q
-      )}&hl=${spec.hl}&gl=${pack.gl}&ceid=${pack.gl}:${spec.hl}`;
-      const xml = await fetchTextWithTimeout(endpoint, 5500);
+      )}&hl=${spec.hl}&gl=${glUpper}&ceid=${glUpper}:${spec.hl}`;
+      const xml = await fetchTextWithTimeout(endpoint, 7000);
       let count = 0;
 
       if (xml) {
@@ -1325,12 +1330,17 @@ async function fetchLiveCountryNewsAndGovPortals(
     },
   ];
 
+  const activeNewsQueries = isCloudflareWorkersRuntime()
+    ? queries.slice(0, 3)
+    : queries;
+  const glUpper = pack.gl.toUpperCase();
+
   await Promise.all(
-    queries.map(async (spec) => {
+    activeNewsQueries.map(async (spec) => {
       const endpoint = `https://news.google.com/rss/search?q=${encodeURIComponent(
         spec.q
-      )}&hl=${spec.hl}&gl=${pack.gl}&ceid=${pack.gl}:${spec.hl}`;
-      const xml = await fetchTextWithTimeout(endpoint, 5500);
+      )}&hl=${spec.hl}&gl=${glUpper}&ceid=${glUpper}:${spec.hl}`;
+      const xml = await fetchTextWithTimeout(endpoint, 7000);
       let count = 0;
 
       if (xml) {
@@ -2186,10 +2196,11 @@ async function fetchLiveFrameworkEcosystemPortals(
   for (const spec of siteQueries) {
     tasks.push(
       (async () => {
+        const glUpper = pack.gl.toUpperCase();
         const endpoint = `https://news.google.com/rss/search?q=${encodeURIComponent(
           spec.q
-        )}&hl=en&gl=${pack.gl}&ceid=${pack.gl}:en`;
-        const xml = await fetchTextWithTimeout(endpoint, 5500);
+        )}&hl=en&gl=${glUpper}&ceid=${glUpper}:en`;
+        const xml = await fetchTextWithTimeout(endpoint, 7000);
         let count = 0;
         if (xml) {
           for (const item of parseGoogleNewsRssItems(xml, spec.limit)) {

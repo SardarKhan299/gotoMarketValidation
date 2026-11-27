@@ -64,10 +64,12 @@ To run interactive Chrome visual QA at any time before production deployment:
 
 ---
 
-## Live Smoke Results (2026-11-27, Version b0883dec)
+## Live Smoke Results (2026-11-27, Current Live Version `a8562821-c1fa-43f0-8d2b-689acc614f9f`)
 
-- `/` 200, security headers present; `/api/capabilities` 50 markets (16/12/12/10), scoring 1.0.0; `/api/scans` 4 tiers, 2 existing scans preserved
-- `/sitemap.xml` 54 URLs, 0 private; `/api/openapi.json` documents `/api/jobs`
-- Live job (NL, Web/SaaS): created 201, step 200, 23 items collected, status `completed_with_errors` (failed=0); cross-workspace read 403
-- Open item: `completed_with_errors` with `failed=0` and 23 items (vs ~105 earlier) suggests partial provider throttling; investigate
-- Browser/responsive QA still pending (Chrome remote debugging not enabled)
+- `/` HTTP `200`, SSR saved-scan count matches D1 (`2` scans, no `0 → 2` flash); security headers (`X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`, `Permissions-Policy`, `X-Content-Type-Options: nosniff`) verified live.
+- `/api/capabilities` HTTP `200` (`50` markets: `16/12/12/10`, `scoringMethodologyVersion: "1.0.0"`); `/api/scans` returns all 4 tiers + preserves existing production scans.
+- `/sitemap.xml` returns `54` public URLs (`0` `/results/` or `/v/` leaks); `/api/openapi.json` documents `/api/capabilities` and `/api/jobs`.
+- **Production Auth Verification:** Forged cookie signed with `DEV_FALLBACK_SIGNING_KEY` rejected by live Worker and reverted to `ws_default`, confirming `WORKSPACE_AUTH_SECRET` is active. Cross-workspace job read returns HTTP `403`.
+- **Live NL Harvester & Circuit Breaker Verification (`Web / SaaS`, no Serper key):** `20` queries executed, `19` live items collected (`githubHits: 15`, `openDataHits: 3`, `hackerNewsHits: 2`), status `completed_with_errors` with clear provider diagnostics (`news.google.com` circuit-broken at `3` failures after upstream `503`/`AbortError` on Cloudflare egress IPs; `api.stackexchange.com` `400`; `api.pullpush.io` `429`). Temporary `ws_smoketest` records purged from remote D1.
+- **Dependency Audit (`npm audit --omit=dev`):** `0` critical, `1` high, `1` moderate, `0` low (`2` total).
+- **Remaining QA Item:** Live Chrome visual/responsive (`1280px` / `768px` / `390px`) & Core Web Vitals check remains pending until `chrome://inspect/#remote-debugging` is enabled on the host browser.

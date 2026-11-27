@@ -78,8 +78,12 @@ Because `drizzle/0005_production_foundations.sql` is strictly additive (new null
 
 ## Production Deployment Record (2026-11-27)
 
-- Pre-deploy D1 export: `backups/pre-phase9-2026-11-27.sql` (git-ignored)
-- `WORKSPACE_SESSION_SECRET` set via wrangler secret
+- Pre-deploy D1 export: `backups/pre-phase9-2026-11-27.sql` (git-ignored, `354 KB`)
+- `WORKSPACE_AUTH_SECRET` set via Wrangler secret (`WORKSPACE_SESSION_SECRET` removed); verified live that cookies signed with `DEV_FALLBACK_SIGNING_KEY` are rejected
 - D1 migration `0005_production_foundations.sql` applied to remote `gtm-engine-db`
-- Worker deployed: Version ID `b0883dec-78fd-495a-854e-479250191467`
-- **Rollback target:** `wrangler rollback 46824ed5-240b-46b4-a288-0d9bb145a0db` (migration is additive, safe)
+- Worker deployed:
+  - Initial Phase 9 rollout: `b0883dec-78fd-495a-854e-479250191467`
+  - Partial-provider warning fix: `734b63b9-a6a7-4f1f-b716-8fcfcdf696b4`
+  - **Current Live Version ID:** `a8562821-c1fa-43f0-8d2b-689acc614f9f` (post-semaphore circuit breaker + Workers Google News query cap + uppercase `gl`/`ceid`)
+- Temporary `ws_smoketest` records purged from remote `gtm-engine-db`
+- **Rollback target:** `./node_modules/.bin/wrangler rollback 46824ed5-240b-46b4-a288-0d9bb145a0db` (pre-redesign baseline) or `734b63b9-a6a7-4f1f-b716-8fcfcdf696b4` (previous Phase 9 build); migration `0005` is strictly additive and backward-compatible.

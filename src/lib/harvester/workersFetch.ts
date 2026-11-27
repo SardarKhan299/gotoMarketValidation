@@ -145,6 +145,14 @@ export class FetchSession {
       const acquired = await this.acquireSlot();
       if (!acquired) return null;
 
+      // Re-check circuit breaker after waiting in the semaphore queue so queued
+      // requests to a timing-out or blocked host short-circuit immediately.
+      if ((this.hostConsecutiveFailures.get(host) ?? 0) >= this.circuitBreakerThreshold) {
+        this.circuitBroken++;
+        this.releaseSlot();
+        return null;
+      }
+
       if (attempt > 0) {
         this.retried++;
       }
