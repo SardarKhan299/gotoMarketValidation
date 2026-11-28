@@ -4,12 +4,26 @@ import { getCloudflareEnv, getDb } from "@/db";
 import {
   competitorAudits,
   evidenceItems,
+  feasibilityGates,
   queryLogs,
   scans,
   top5Candidates,
   validationPages,
   type Top5CandidateRow,
 } from "@/db/schema";
+import {
+  compareEngineWithGate,
+  defaultGatePlatform,
+  deriveSeedKeyword,
+  evaluateZeroCostGate,
+  formatFeasibilityCsvSection,
+  formatFeasibilityMarkdownSection,
+  isGatePlatform,
+  type EngineVerdict,
+  type FeasibilityAutoSignals,
+  type FeasibilityExportEntry,
+  type FeasibilityManualInputs,
+} from "@/lib/feasibility/zeroCostGate";
 import {
   buildCsvAuditExport,
   buildMarkdownAuditExport,
@@ -194,7 +208,7 @@ export async function GET(
     const candidates = deduplicateTop5InMemory(scan, rawCandidates, items);
     const candidateIds = candidates.map((c) => c.id);
 
-    const [audits, pages] =
+    const [audits, pages, savedFeasibilityRows] =
       candidateIds.length > 0
         ? await Promise.all([
             db
@@ -205,8 +219,60 @@ export async function GET(
               .select()
               .from(validationPages)
               .where(inArray(validationPages.candidateId, candidateIds)),
+            db
+              .select()
+              .from(feasibilityGates)
+              .where(eq(feasibilityGates.scanId, scanId)),
           ])
-        : [[], []];
+        : [[], [], []];
+
+    const feasibilityExportEntries: FeasibilityExportEntry[] = savedFeasibilityRows
+      .map((row) => {
+        const cand = candidates.find((c) => c.id === row.candidateId);
+        if (!cand) return null;
+        let candPlatforms: string[] = ["Web / SaaS"];
+        let killSwitches: string[] = [];
+        let manualInputs: FeasibilityManualInputs = {};
+        let autoSignals: FeasibilityAutoSignals | null = null;
+        try {
+          candPlatforms = JSON.parse(cand.platformsJson) as string[];
+        } catch {}
+        try {
+          killSwitches = JSON.parse(cand.killSwitchesJson) as string[];
+        } catch {}
+        try {
+          manualInputs = JSON.parse(row.manualInputsJson) as FeasibilityManualInputs;
+        } catch {}
+        try {
+          autoSignals = row.autoSignalsJson
+            ? (JSON.parse(row.autoSignalsJson) as FeasibilityAutoSignals)
+            : null;
+        } catch {}
+        const platform = isGatePlatform(row.platform)
+          ? row.platform
+          : defaultGatePlatform(candPlatforms);
+        const gate = evaluateZeroCostGate(platform, manualInputs, autoSignals);
+        const comparison = compareEngineWithGate({
+          engineVerdict: cand.verdict as EngineVerdict,
+          engineScore: cand.finalScore,
+          killSwitchCount: killSwitches.length,
+          gate,
+        });
+        return {
+          rank: cand.rank,
+          problemTitle: cand.problemTitle,
+          platform,
+          targetKeyword:
+            row.targetKeyword?.trim() || deriveSeedKeyword(cand.themeSlug, scan.countryCode),
+          engineVerdict: cand.verdict as EngineVerdict,
+          engineScore: cand.finalScore,
+          gate,
+          comparison,
+          manualInputs,
+        };
+      })
+      .filter((e): e is FeasibilityExportEntry => e !== null)
+      .sort((a, b) => a.rank - b.rank);
 
     const report = buildTransparencyAuditReport({
       scan,
@@ -217,11 +283,12 @@ export async function GET(
     });
 
     if (format === "markdown") {
-      const md = buildMarkdownAuditExport({
-        scan,
-        top5Candidates: candidates,
-        report,
-      });
+      const md =
+        buildMarkdownAuditExport({
+          scan,
+          top5Candidates: candidates,
+          report,
+        }) + formatFeasibilityMarkdownSection(feasibilityExportEntries);
 
       await logSecurityAuditEvent(db, {
         workspaceId: scan.workspaceId,
@@ -260,7 +327,8 @@ export async function GET(
     }
 
     if (format === "csv") {
-      const csv = buildCsvAuditExport(report);
+      const csv =
+        buildCsvAuditExport(report) + formatFeasibilityCsvSection(feasibilityExportEntries);
 
       await logSecurityAuditEvent(db, {
         workspaceId: scan.workspaceId,

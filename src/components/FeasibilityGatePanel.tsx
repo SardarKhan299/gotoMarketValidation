@@ -1,25 +1,33 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   HelpCircle,
   Loader2,
   RefreshCw,
   Save,
   ShieldAlert,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import {
   ANDROID_MONETIZATION_SDKS,
+  buildAndroidAlphabetSoupQueries,
+  buildWebIntentPhrases,
+  estimateIosCpiFromSuggestedBid,
   GATE_PLATFORMS,
+  GATE_THRESHOLDS,
   type AndroidMonetizationSdk,
   type EngineGateComparison,
   type FeasibilityAutoSignals,
   type FeasibilityManualInputs,
   type GatePlatform,
+  type IosAppSnapshot,
   type VerificationLink,
   type ZeroCostGateResult,
 } from "@/lib/feasibility/zeroCostGate";
@@ -53,6 +61,69 @@ const SDK_LABELS: Record<AndroidMonetizationSdk, string> = {
   appsflyer: "AppsFlyer (Paid UA)",
   facebook: "Facebook SDK (Paid UA)",
 };
+
+const DAY_MS = 86_400_000;
+
+async function fetchItunesFromBrowser(
+  keyword: string,
+  countryIso2: string
+): Promise<IosAppSnapshot[] | null> {
+  const kw = keyword.trim();
+  if (!kw) return null;
+  const cc = (countryIso2 || "US").toLowerCase();
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(kw)}&country=${encodeURIComponent(cc)}&entity=software&limit=5`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      results?: Array<{
+        trackName?: string;
+        sellerName?: string;
+        averageUserRating?: number;
+        userRatingCount?: number;
+        currentVersionReleaseDate?: string;
+        formattedPrice?: string;
+        trackViewUrl?: string;
+      }>;
+    };
+    const nowMs = Date.now();
+    return (json.results ?? [])
+      .filter((r) => typeof r.trackName === "string" && r.trackName.trim())
+      .slice(0, 5)
+      .map((r) => {
+        const rating =
+          typeof r.averageUserRating === "number"
+            ? Math.round(r.averageUserRating * 10) / 10
+            : null;
+        const updatedMs = r.currentVersionReleaseDate
+          ? Date.parse(r.currentVersionReleaseDate)
+          : NaN;
+        const daysSinceUpdate = Number.isNaN(updatedMs)
+          ? null
+          : Math.max(0, Math.floor((nowMs - updatedMs) / DAY_MS));
+        const isWeak =
+          (rating !== null && rating < GATE_THRESHOLDS.iosMaxWeakRating) ||
+          (daysSinceUpdate !== null && daysSinceUpdate >= GATE_THRESHOLDS.iosStaleDays);
+        return {
+          name: r.trackName!.trim().slice(0, 120),
+          seller: r.sellerName?.trim().slice(0, 120) || null,
+          rating,
+          ratingCount: typeof r.userRatingCount === "number" ? r.userRatingCount : null,
+          lastUpdatedIso: Number.isNaN(updatedMs) ? null : new Date(updatedMs).toISOString(),
+          daysSinceUpdate,
+          price: r.formattedPrice?.trim() || null,
+          url:
+            typeof r.trackViewUrl === "string" &&
+            /^https:\/\/(apps|itunes)\.apple\.com\//i.test(r.trackViewUrl)
+              ? r.trackViewUrl
+              : null,
+          isWeak,
+        };
+      });
+  } catch {
+    return null;
+  }
+}
 
 function TriStateToggle({
   label,
@@ -116,6 +187,7 @@ export function FeasibilityGatePanel({
   const [manual, setManual] = useState<FeasibilityManualInputs>(initialData?.manualInputs ?? {});
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [copiedPhrase, setCopiedPhrase] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -128,7 +200,43 @@ export function FeasibilityGatePanel({
     }
   }, [initialData, candidateId]);
 
-  const submitUpdate = async (opts: { refreshAutoSignals?: boolean; nextPlatform?: GatePlatform }) => {
+  const countryIso2 = data?.autoSignals.countryIso2 ?? "US";
+  const webIntentPhrases = useMemo(
+    () => buildWebIntentPhrases(keyword || data?.targetKeyword || "", countryIso2),
+    [keyword, data?.targetKeyword, countryIso2]
+  );
+  const androidAlphabetQueries = useMemo(
+    () => buildAndroidAlphabetSoupQueries(keyword || data?.targetKeyword || "", countryIso2),
+    [keyword, data?.targetKeyword, countryIso2]
+  );
+  const estimatedIosCpi = useMemo(
+    () => estimateIosCpiFromSuggestedBid(manual.iosSuggestedBid),
+    [manual.iosSuggestedBid]
+  );
+
+  const complaints = useMemo(() => {
+    const saved = manual.iosTopComplaints ?? [];
+    return [saved[0] ?? "", saved[1] ?? "", saved[2] ?? ""];
+  }, [manual.iosTopComplaints]);
+
+  const setComplaintAt = (index: number, val: string) => {
+    const next = [...complaints];
+    next[index] = val;
+    setManual({ ...manual, iosTopComplaints: next });
+  };
+
+  const copyText = (text: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(text);
+      setCopiedPhrase(text);
+      setTimeout(() => setCopiedPhrase((cur) => (cur === text ? null : cur)), 1500);
+    }
+  };
+
+  const submitUpdate = async (opts: {
+    refreshAutoSignals?: boolean;
+    nextPlatform?: GatePlatform;
+  }) => {
     const isRefresh = Boolean(opts.refreshAutoSignals);
     if (isRefresh) setRefreshing(true);
     else setSaving(true);
@@ -136,6 +244,18 @@ export function FeasibilityGatePanel({
     setStatusMsg(null);
 
     try {
+      const cleanedManual: FeasibilityManualInputs = {
+        ...manual,
+        iosTopComplaints: (manual.iosTopComplaints ?? [])
+          .map((c) => c.trim())
+          .filter(Boolean)
+          .slice(0, 3),
+        androidAutocompletePhrases: (manual.androidAutocompletePhrases ?? [])
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .slice(0, 12),
+      };
+
       const res = await fetch(`/api/scans/${scanId}/feasibility`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -143,26 +263,61 @@ export function FeasibilityGatePanel({
           candidateId,
           platform: opts.nextPlatform ?? platform,
           targetKeyword: keyword.trim() || undefined,
-          manualInputs: manual,
+          manualInputs: cleanedManual,
           refreshAutoSignals: isRefresh,
         }),
       });
-      const json = (await res.json()) as {
+      let json = (await res.json()) as {
         feasibility?: FeasibilityCandidatePayload;
         error?: string;
       };
       if (!res.ok || !json.feasibility) {
         throw new Error(json.error || "Failed to save feasibility verification");
       }
-      setData(json.feasibility);
-      setPlatform(json.feasibility.platform);
-      setKeyword(json.feasibility.targetKeyword);
-      setManual(json.feasibility.manualInputs ?? {});
-      onUpdated?.(json.feasibility);
+
+      // Browser-assisted iTunes Search fallback when Cloudflare Workers receives HTTP 429
+      let usedBrowserFallback = false;
+      if (
+        isRefresh &&
+        json.feasibility.autoSignals.iosLookupStatus === "failed"
+      ) {
+        const browserApps = await fetchItunesFromBrowser(
+          keyword.trim() || json.feasibility.targetKeyword,
+          json.feasibility.autoSignals.countryIso2
+        );
+        if (browserApps && browserApps.length > 0) {
+          const fallbackRes = await fetch(`/api/scans/${scanId}/feasibility`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              candidateId,
+              platform: opts.nextPlatform ?? platform,
+              targetKeyword: keyword.trim() || undefined,
+              manualInputs: cleanedManual,
+              clientIosApps: browserApps,
+            }),
+          });
+          const fallbackJson = (await fallbackRes.json()) as {
+            feasibility?: FeasibilityCandidatePayload;
+          };
+          if (fallbackRes.ok && fallbackJson.feasibility) {
+            json = fallbackJson;
+            usedBrowserFallback = true;
+          }
+        }
+      }
+
+      setData(json.feasibility!);
+      setPlatform(json.feasibility!.platform);
+      setKeyword(json.feasibility!.targetKeyword);
+      setManual(json.feasibility!.manualInputs ?? {});
+      onUpdated?.(json.feasibility!);
       setStatusMsg(
-        isRefresh
-          ? "Live iTunes Search API & harvested proxy signals refreshed."
-          : "Zero-Cost 3-of-4 Gate saved to workspace."
+        usedBrowserFallback
+          ? "Live iTunes Search API snapshot loaded via browser fallback & saved."
+          : isRefresh
+            ? "Live iTunes Search API & harvested proxy signals refreshed."
+            : "Zero-Cost 3-of-4 Gate saved to workspace."
       );
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : "Failed to update feasibility gate");
@@ -225,66 +380,130 @@ export function FeasibilityGatePanel({
       </div>
 
       {/* Platform Switcher & Target Keyword + Refresh Auto Signals */}
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            Target Platform Gate
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Target Platform Gate
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              {GATE_PLATFORMS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  disabled={readOnly || saving || refreshing}
+                  aria-pressed={platform === p}
+                  onClick={() => {
+                    setPlatform(p);
+                    if (!readOnly) void submitUpdate({ nextPlatform: p });
+                  }}
+                  className={`min-h-[40px] rounded-md px-3 text-xs font-semibold transition ${
+                    platform === p
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-700 hover:bg-white"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            {GATE_PLATFORMS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                disabled={readOnly || saving || refreshing}
-                aria-pressed={platform === p}
-                onClick={() => {
-                  setPlatform(p);
-                  if (!readOnly) void submitUpdate({ nextPlatform: p });
-                }}
-                className={`min-h-[40px] rounded-md px-3 text-xs font-semibold transition ${
-                  platform === p
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-700 hover:bg-white"
-                }`}
-              >
-                {p}
-              </button>
-            ))}
+
+          <div className="min-w-[220px] flex-1 space-y-1.5">
+            <label
+              htmlFor={`gate-kw-${candidateId}`}
+              className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Verification Keyword ({autoSignals.countryIso2})
+            </label>
+            <input
+              id={`gate-kw-${candidateId}`}
+              type="text"
+              disabled={readOnly}
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="e.g. freelance invoice template"
+              className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-blue-700 focus:outline-none disabled:bg-slate-50"
+            />
           </div>
+
+          {!readOnly && (
+            <button
+              type="button"
+              disabled={refreshing || saving}
+              onClick={() => void submitUpdate({ refreshAutoSignals: true })}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
+            >
+              {refreshing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>Refresh iTunes &amp; Proxy Signals</span>
+            </button>
+          )}
         </div>
 
-        <div className="min-w-[220px] flex-1 space-y-1.5">
-          <label
-            htmlFor={`gate-kw-${candidateId}`}
-            className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500"
-          >
-            Verification Keyword ({autoSignals.countryIso2})
-          </label>
-          <input
-            id={`gate-kw-${candidateId}`}
-            type="text"
-            disabled={readOnly}
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="e.g. freelance invoice template"
-            className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-blue-700 focus:outline-none disabled:bg-slate-50"
-          />
-        </div>
+        {/* Web Intent Phrases (template / calculator / generator / tracker) */}
+        {platform === "Web / SaaS" && (
+          <div className="border-t border-slate-100 pt-3">
+            <div className="text-[11px] font-semibold text-slate-700">
+              High-Intent Manual-Workflow Phrases (Google Keyword Planner &amp; SERP Check)
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {webIntentPhrases.map((item) => (
+                <div
+                  key={item.suffix}
+                  className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-[11px]"
+                >
+                  <a
+                    href={item.googleUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-[34px] items-center gap-1 px-2.5 font-medium text-slate-800 hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    <span>{item.phrase}</span>
+                    <ExternalLink className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => copyText(item.phrase)}
+                    title={`Copy "${item.phrase}" for Keyword Planner`}
+                    className="inline-flex min-h-[34px] items-center border-l border-slate-200 px-2 text-slate-500 hover:bg-white hover:text-slate-900"
+                  >
+                    {copiedPhrase === item.phrase ? (
+                      <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
-        {!readOnly && (
-          <button
-            type="button"
-            disabled={refreshing || saving}
-            onClick={() => void submitUpdate({ refreshAutoSignals: true })}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
-          >
-            {refreshing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>Refresh iTunes &amp; Proxy Signals</span>
-          </button>
+        {/* Android Alphabet-Soup Autocomplete Helper */}
+        {platform === "Android" && (
+          <div className="border-t border-slate-100 pt-3">
+            <div className="text-[11px] font-semibold text-slate-700">
+              Google Play Alphabet-Soup Autocomplete Prompts
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {androidAlphabetQueries.map((item) => (
+                <a
+                  key={item.label}
+                  href={item.playUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-medium text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                >
+                  <span>{item.label}</span>
+                  <ExternalLink className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
@@ -438,7 +657,7 @@ export function FeasibilityGatePanel({
               Record Observed Verification Figures (User-Entered Proof)
             </h3>
             <p className="text-[11px] text-slate-600">
-              Manual observations override auto proxies without changing the engine&apos;s v1.0.0 deterministic score.
+              Manual observations override auto proxies without changing the engine&apos;s v1.0.0 deterministic score. Included in Markdown &amp; CSV exports.
             </p>
           </div>
           {readOnly && (
@@ -490,6 +709,63 @@ export function FeasibilityGatePanel({
                   className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-xs disabled:bg-slate-50"
                 />
               </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Similarweb #1 Site Total Monthly Visits
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  disabled={readOnly}
+                  value={manual.webSimilarwebMonthlyVisits ?? ""}
+                  onChange={(e) =>
+                    setManual({
+                      ...manual,
+                      webSimilarwebMonthlyVisits:
+                        e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                  placeholder="e.g. 85000"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-xs disabled:bg-slate-50"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Similarweb #1 Bounce Rate % (target &lt; 40%)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={100}
+                    disabled={readOnly}
+                    value={manual.webSimilarwebBounceRatePct ?? ""}
+                    onChange={(e) =>
+                      setManual({
+                        ...manual,
+                        webSimilarwebBounceRatePct:
+                          e.target.value === "" ? null : Number(e.target.value),
+                      })
+                    }
+                    placeholder="e.g. 34"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-xs disabled:bg-slate-50"
+                  />
+                  {typeof manual.webSimilarwebBounceRatePct === "number" && (
+                    <span
+                      className={`shrink-0 rounded px-2 py-1 font-mono text-[10px] font-bold ${
+                        manual.webSimilarwebBounceRatePct < GATE_THRESHOLDS.webMaxGoodBounceRatePct
+                          ? "bg-emerald-50 text-emerald-800"
+                          : "bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {manual.webSimilarwebBounceRatePct < GATE_THRESHOLDS.webMaxGoodBounceRatePct
+                        ? "< 40% Good"
+                        : "≥ 40% High"}
+                    </span>
+                  )}
+                </div>
+              </div>
               <TriStateToggle
                 label="Google Top 5 dominated by forums / outdated sites?"
                 value={manual.webTop5WeakSupply}
@@ -515,7 +791,7 @@ export function FeasibilityGatePanel({
             <>
               <div className="space-y-1">
                 <label className="block text-[11px] font-semibold text-slate-700">
-                  Apple Search Ads Popularity (0–100; target 35–65)
+                  Apple Search Ads Popularity (0–100; sweet spot 35–65)
                 </label>
                 <input
                   type="number"
@@ -532,6 +808,33 @@ export function FeasibilityGatePanel({
                   placeholder="e.g. 48"
                   className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-xs disabled:bg-slate-50"
                 />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Apple Search Ads Suggested Bid (USD) → Auto CPI = Bid × 2
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={0}
+                    disabled={readOnly}
+                    value={manual.iosSuggestedBid ?? ""}
+                    onChange={(e) =>
+                      setManual({
+                        ...manual,
+                        iosSuggestedBid: e.target.value === "" ? null : Number(e.target.value),
+                      })
+                    }
+                    placeholder="e.g. 1.25"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-xs disabled:bg-slate-50"
+                  />
+                  {estimatedIosCpi !== null && (
+                    <span className="shrink-0 rounded border border-blue-200 bg-blue-50 px-2.5 py-1.5 font-mono text-[11px] font-bold text-blue-900">
+                      Est. CPI: ${estimatedIosCpi.toFixed(2)}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="space-y-1">
                 <label className="block text-[11px] font-semibold text-slate-700">
@@ -565,11 +868,75 @@ export function FeasibilityGatePanel({
                 disabled={readOnly}
                 onChange={(v) => setManual({ ...manual, iosFixesTopComplaint: v })}
               />
+
+              {/* Structured Top 3 Recurring 1-Star / 2-Star Complaints (MVP Feature List) */}
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold text-slate-800">
+                    Top 3 Recurring 1★–2★ Complaints (Your MVP Feature List)
+                  </div>
+                  {!readOnly && autoSignals.topComplaintSamples.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManual({
+                          ...manual,
+                          iosTopComplaints: autoSignals.topComplaintSamples.slice(0, 3),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Sparkles className="h-3 w-3 text-blue-700" aria-hidden="true" />
+                      <span>Pre-fill from harvested reviews ({autoSignals.topComplaintSamples.length})</span>
+                    </button>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  {[0, 1, 2].map((i) => (
+                    <input
+                      key={i}
+                      type="text"
+                      disabled={readOnly}
+                      value={complaints[i]}
+                      onChange={(e) => setComplaintAt(i, e.target.value)}
+                      placeholder={
+                        i === 0
+                          ? 'Complaint #1 (e.g. "Crashes when exporting PDF invoice")'
+                          : i === 1
+                            ? 'Complaint #2 (e.g. "Too complicated to set up recurring billing")'
+                            : 'Complaint #3 (e.g. "Hidden paywall after entering data")'
+                      }
+                      className="min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 disabled:bg-slate-100"
+                    />
+                  ))}
+                </div>
+              </div>
             </>
           )}
 
           {platform === "Android" && (
             <>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-700">
+                  Discovered Play Store Autocomplete Phrases (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  disabled={readOnly}
+                  value={(manual.androidAutocompletePhrases ?? []).join(", ")}
+                  onChange={(e) =>
+                    setManual({
+                      ...manual,
+                      androidAutocompletePhrases: e.target.value
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                  placeholder="e.g. track freelance invoices, make vat receipt, invoice tracker offline"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-xs disabled:bg-slate-50"
+                />
+              </div>
               <TriStateToggle
                 label="Play Store autocomplete hit + rising 12-mo Google Trends?"
                 value={manual.androidRisingTrend}
@@ -577,10 +944,22 @@ export function FeasibilityGatePanel({
                 onChange={(v) => setManual({ ...manual, androidRisingTrend: v })}
               />
               <TriStateToggle
+                label="Top Play apps omit target phrase in title / short description (ASO gap)?"
+                value={manual.androidAsoTitleGap}
+                disabled={readOnly}
+                onChange={(v) => setManual({ ...manual, androidAsoTitleGap: v })}
+              />
+              <TriStateToggle
                 label="New apps (< 6 mos) hitting 10,000+ downloads on AppBrain?"
                 value={manual.androidNewAppVelocity}
                 disabled={readOnly}
                 onChange={(v) => setManual({ ...manual, androidNewAppVelocity: v })}
+              />
+              <TriStateToggle
+                label="Clear advantage (simpler, faster, or better localized)?"
+                value={manual.androidClearAdvantage}
+                disabled={readOnly}
+                onChange={(v) => setManual({ ...manual, androidClearAdvantage: v })}
               />
               <div className="space-y-1.5 sm:col-span-2">
                 <div className="text-[11px] font-semibold text-slate-700">
@@ -608,12 +987,6 @@ export function FeasibilityGatePanel({
                   })}
                 </div>
               </div>
-              <TriStateToggle
-                label="Clear advantage (simpler, faster, or better localized)?"
-                value={manual.androidClearAdvantage}
-                disabled={readOnly}
-                onChange={(v) => setManual({ ...manual, androidClearAdvantage: v })}
-              />
             </>
           )}
 

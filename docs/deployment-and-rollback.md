@@ -85,6 +85,7 @@ Because `drizzle/0005_production_foundations.sql` is strictly additive (new null
   - Initial Phase 9 rollout: `b0883dec-78fd-495a-854e-479250191467`
   - Partial-provider warning fix: `734b63b9-a6a7-4f1f-b716-8fcfcdf696b4`
   - Harvester circuit breaker & Google News cap: `a8562821-c1fa-43f0-8d2b-689acc614f9f`
-  - **Current Live Version ID:** `03a407ee-c31b-4133-8dcb-38173e53b488` (Zero-Cost 3-of-4 Feasibility Gate + live iTunes Search API staleness/rating lookup + D1 migration `0006_zero_cost_feasibility_gate.sql`)
+  - Zero-Cost 3-of-4 Feasibility Gate initial rollout: `03a407ee-c31b-4133-8dcb-38173e53b488`
+  - **Current Live Version ID:** `2970c40b-94eb-4cef-a46b-9800869f554c` (Full Zero-Cost PDF Playbook parity: Web intent phrases, Similarweb <40% bounce check, iOS Suggested Bid × 2 CPI calculator, browser-assisted iTunes fallback, Top 3 1★–2★ complaints list, Android alphabet-soup & manual ASO gap, and Markdown/CSV export parity)
 - Temporary `ws_smoketest` records purged from remote `gtm-engine-db`
 - **Rollback target:** `./node_modules/.bin/wrangler rollback 46824ed5-240b-46b4-a288-0d9bb145a0db` (pre-redesign baseline) or `734b63b9-a6a7-4f1f-b716-8fcfcdf696b4` (previous Phase 9 build); migration `0005` is strictly additive and backward-compatible.

@@ -2,10 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createInMemoryDb, setTestDbOverride } from "@/db";
 import {
+  buildAndroidAlphabetSoupQueries,
   buildVerificationLinks,
+  buildWebIntentPhrases,
   compareEngineWithGate,
+  estimateIosCpiFromSuggestedBid,
   evaluateZeroCostGate,
 } from "@/lib/feasibility/zeroCostGate";
+import { GET as getScanByIdRoute } from "@/app/api/scans/[scanId]/route";
 import {
   computeAutoSignals,
   parseItunesSearchResults,
@@ -344,6 +348,99 @@ test("Feasibility API enforces workspace RBAC, persists manual verification, and
       { params: Promise.resolve({ scanId: scan.scanId }) }
     );
     assert.equal(sharedGet.status, 200);
+
+    // 5. Verify new PDF playbook helpers: Web intent phrases, Similarweb <40% bounce, iOS CPI = Bid*2, Android ASO + alphabet soup, clientIosApps fallback, and Markdown/CSV export parity
+    const intentPhrases = buildWebIntentPhrases("freelance invoice", "NL");
+    assert.deepEqual(
+      intentPhrases.map((p) => p.phrase),
+      [
+        "freelance invoice template",
+        "freelance invoice calculator",
+        "freelance invoice generator",
+        "freelance invoice tracker",
+      ]
+    );
+    assert.equal(estimateIosCpiFromSuggestedBid(1.35), 2.7);
+    const alphaQueries = buildAndroidAlphabetSoupQueries("invoice", "NL");
+    assert.ok(alphaQueries.some((q) => q.query === "invoice a" && q.playUrl.includes("gl=NL")));
+
+    // Persist iOS suggested bid + Top 3 complaints + clientIosApps browser fallback
+    const iosFallbackSave = await postFeasibilityRoute(
+      new Request(`http://localhost/api/scans/${scan.scanId}/feasibility`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: ownerCookie },
+        body: JSON.stringify({
+          candidateId,
+          platform: "iOS",
+          targetKeyword: "invoice",
+          manualInputs: {
+            iosSearchPopularity: 48,
+            iosSuggestedBid: 1.25,
+            iosIapMonthlyPrice: 6.99,
+            iosTopComplaints: ["PDF export crash", "Confusing VAT setup", "Hidden paywall"],
+            iosFixesTopComplaint: true,
+          },
+          clientIosApps: [
+            {
+              name: "Old Invoice App",
+              seller: "Legacy Co",
+              rating: 3.1,
+              ratingCount: 95,
+              daysSinceUpdate: 420,
+              price: "Free",
+              url: "https://apps.apple.com/nl/app/id999",
+              isWeak: true,
+            },
+            {
+              name: "Stale Billing",
+              seller: "Old Dev",
+              rating: 4.1,
+              ratingCount: 40,
+              daysSinceUpdate: 500,
+              price: "Free",
+              url: "https://apps.apple.com/nl/app/id888",
+              isWeak: true,
+            },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ scanId: scan.scanId }) }
+    );
+    assert.equal(iosFallbackSave.status, 200);
+    const iosJson = (await iosFallbackSave.json()) as {
+      feasibility: {
+        gate: { passCount: number; verdict: string; checks: Array<{ evidence: string }> };
+        autoSignals: { iosLookupStatus: string; iosWeakCompetitionAuto: boolean };
+      };
+    };
+    assert.equal(iosJson.feasibility.autoSignals.iosLookupStatus, "ok");
+    assert.equal(iosJson.feasibility.autoSignals.iosWeakCompetitionAuto, true);
+    assert.equal(iosJson.feasibility.gate.passCount, 4);
+    assert.match(iosJson.feasibility.gate.checks[0].evidence, /Estimated CPI: \$2\.50/);
+
+    // Verify Markdown & CSV exports include the persisted Zero-Cost 3-of-4 Gate section
+    const mdExportRes = await getScanByIdRoute(
+      new Request(`http://localhost/api/scans/${scan.scanId}?format=markdown`, {
+        headers: { cookie: ownerCookie },
+      }),
+      { params: Promise.resolve({ scanId: scan.scanId }) }
+    );
+    assert.equal(mdExportRes.status, 200);
+    const mdText = await mdExportRes.text();
+    assert.match(mdText, /Zero-Cost 3-of-4 Product Feasibility Gate Calibration/);
+    assert.match(mdText, /Estimated iOS CPI \(Bid × 2\): \$2\.50/);
+    assert.match(mdText, /PDF export crash/);
+
+    const csvExportRes = await getScanByIdRoute(
+      new Request(`http://localhost/api/scans/${scan.scanId}?format=csv`, {
+        headers: { cookie: ownerCookie },
+      }),
+      { params: Promise.resolve({ scanId: scan.scanId }) }
+    );
+    assert.equal(csvExportRes.status, 200);
+    const csvText = await csvExportRes.text();
+    assert.match(csvText, /# ZERO_COST_FEASIBILITY_GATE_V1/);
+    assert.match(csvText, /"\$2\.50"/);
   } finally {
     setTestDbOverride(null);
   }

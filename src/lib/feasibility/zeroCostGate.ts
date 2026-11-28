@@ -21,8 +21,10 @@ export type GatePlatform = (typeof GATE_PLATFORMS)[number];
 export const GATE_THRESHOLDS = {
   webMinMonthlySearches: 2000,
   webMinTopOfPageBid: 1.0,
+  webMaxGoodBounceRatePct: 40,
   iosMinSearchPopularity: 35,
   iosSweetSpotMaxPopularity: 65,
+  iosEstimatedCpiMultiplier: 2,
   iosMaxWeakRating: 3.8,
   iosStaleDays: 365,
   iosMinIapMonthlyPrice: 4.99,
@@ -80,18 +82,92 @@ export interface FeasibilityAutoSignals {
 export interface FeasibilityManualInputs {
   webMonthlySearches?: number | null;
   webTopOfPageBid?: number | null;
+  webSimilarwebMonthlyVisits?: number | null;
+  webSimilarwebBounceRatePct?: number | null;
   webTop5WeakSupply?: boolean | null;
   webMetaAd60Days?: boolean | null;
   webClearAdvantage?: boolean | null;
   iosSearchPopularity?: number | null;
+  iosSuggestedBid?: number | null;
   iosTopAppsWeak?: boolean | null;
   iosIapMonthlyPrice?: number | null;
+  iosTopComplaints?: string[] | null;
   iosFixesTopComplaint?: boolean | null;
+  androidAutocompletePhrases?: string[] | null;
   androidRisingTrend?: boolean | null;
+  androidAsoTitleGap?: boolean | null;
   androidNewAppVelocity?: boolean | null;
   androidMonetizationSdks?: AndroidMonetizationSdk[] | null;
   androidClearAdvantage?: boolean | null;
   notes?: string | null;
+}
+
+export function estimateIosCpiFromSuggestedBid(
+  suggestedBid: number | null | undefined
+): number | null {
+  if (typeof suggestedBid !== "number" || !Number.isFinite(suggestedBid) || suggestedBid < 0) {
+    return null;
+  }
+  return Math.round(suggestedBid * GATE_THRESHOLDS.iosEstimatedCpiMultiplier * 100) / 100;
+}
+
+export interface WebIntentPhrase {
+  suffix: "template" | "calculator" | "generator" | "tracker";
+  phrase: string;
+  googleUrl: string;
+}
+
+export function buildWebIntentPhrases(
+  keyword: string,
+  countryIso2 = "US"
+): WebIntentPhrase[] {
+  const clean = keyword
+    .trim()
+    .replace(/\b(template|calculator|generator|tracker)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = clean || keyword.trim() || "saas workflow";
+  const gl = (countryIso2 || "US").toLowerCase();
+  const suffixes: WebIntentPhrase["suffix"][] = [
+    "template",
+    "calculator",
+    "generator",
+    "tracker",
+  ];
+  return suffixes.map((suffix) => {
+    const phrase = `${base} ${suffix}`;
+    return {
+      suffix,
+      phrase,
+      googleUrl: `https://www.google.com/search?q=${encodeURIComponent(phrase)}&gl=${gl}&hl=en`,
+    };
+  });
+}
+
+export interface AndroidAlphabetQuery {
+  label: string;
+  query: string;
+  playUrl: string;
+}
+
+export function buildAndroidAlphabetSoupQueries(
+  keyword: string,
+  countryIso2 = "US"
+): AndroidAlphabetQuery[] {
+  const base = keyword.trim() || "track";
+  const gl = (countryIso2 || "US").toUpperCase();
+  const variants: Array<{ label: string; query: string }> = [
+    { label: `${base} a…`, query: `${base} a` },
+    { label: `${base} b…`, query: `${base} b` },
+    { label: `${base} c…`, query: `${base} c` },
+    { label: `track ${base}`, query: `track ${base}` },
+    { label: `make ${base}`, query: `make ${base}` },
+    { label: `${base} app`, query: `${base} app` },
+  ];
+  return variants.map((v) => ({
+    ...v,
+    playUrl: `https://play.google.com/store/search?q=${encodeURIComponent(v.query)}&c=apps&gl=${gl}`,
+  }));
 }
 
 export type GateCheckKey = "demand" | "weak_competition" | "proven_money" | "clear_advantage";
@@ -188,7 +264,7 @@ function evaluateWeb(m: FeasibilityManualInputs, a: FeasibilityAutoSignals | nul
     {
       key: "weak_competition",
       title: "Weak Competition",
-      threshold: "Google Top 5 dominated by forums, Reddit/Quora, or outdated sites",
+      threshold: "Google Top 5 dominated by forums, Reddit/Quora, or outdated sites (Similarweb bounce < 40%)",
     },
     m.webTop5WeakSupply,
     "Verified: Top 5 results are forums / outdated sites.",
@@ -202,6 +278,22 @@ function evaluateWeb(m: FeasibilityManualInputs, a: FeasibilityAutoSignals | nul
         }
       : undefined
   );
+  if (isFiniteNumber(m.webSimilarwebBounceRatePct) || isFiniteNumber(m.webSimilarwebMonthlyVisits)) {
+    const swParts: string[] = [];
+    if (isFiniteNumber(m.webSimilarwebMonthlyVisits)) {
+      swParts.push(`${m.webSimilarwebMonthlyVisits.toLocaleString("en-US")} monthly visits`);
+    }
+    if (isFiniteNumber(m.webSimilarwebBounceRatePct)) {
+      const goodBounce = m.webSimilarwebBounceRatePct < T.webMaxGoodBounceRatePct;
+      swParts.push(
+        `bounce ${m.webSimilarwebBounceRatePct}% (${goodBounce ? "< 40% confirms strong user satisfaction" : ">= 40% high bounce"})`
+      );
+      if (!goodBounce && !weak.warning) {
+        weak.warning = `Similarweb bounce rate ${m.webSimilarwebBounceRatePct}% is >= ${T.webMaxGoodBounceRatePct}% — check whether users actually like the #1 solution.`;
+      }
+    }
+    weak.evidence = `${weak.evidence} Similarweb #1: ${swParts.join(", ")}.`;
+  }
 
   const moneyBase = {
     key: "proven_money" as const,
@@ -252,6 +344,7 @@ function evaluateIos(m: FeasibilityManualInputs, a: FeasibilityAutoSignals | nul
     title: "Real Demand",
     threshold: `Apple Search Ads popularity ≥ ${T.iosMinSearchPopularity} (sweet spot ${T.iosMinSearchPopularity}–${T.iosSweetSpotMaxPopularity})`,
   };
+  const estCpi = estimateIosCpiFromSuggestedBid(m.iosSuggestedBid);
   let demand: GateCheckResult;
   if (isFiniteNumber(m.iosSearchPopularity)) {
     const pop = m.iosSearchPopularity;
@@ -259,14 +352,26 @@ function evaluateIos(m: FeasibilityManualInputs, a: FeasibilityAutoSignals | nul
       ...demandBase,
       status: pop >= T.iosMinSearchPopularity ? "pass" : "fail",
       source: "manual",
-      evidence: `Search popularity ${pop} recorded.`,
+      evidence: `Search popularity ${pop} recorded.${
+        estCpi !== null
+          ? ` Estimated CPI: $${estCpi.toFixed(2)} (Suggested Bid $${m.iosSuggestedBid!.toFixed(2)} × 2).`
+          : ""
+      }`,
       warning:
         pop > T.iosSweetSpotMaxPopularity
           ? "Above 65: high demand but likely contested by major studios."
           : undefined,
     };
   } else {
-    demand = { ...demandBase, status: "unknown", source: "none", evidence: "Enter Search Popularity from an Apple Search Ads draft campaign." };
+    demand = {
+      ...demandBase,
+      status: "unknown",
+      source: "none",
+      evidence:
+        estCpi !== null
+          ? `Estimated CPI: $${estCpi.toFixed(2)} (Suggested Bid $${m.iosSuggestedBid!.toFixed(2)} × 2). Enter Search Popularity from Apple Search Ads.`
+          : "Enter Search Popularity from an Apple Search Ads draft campaign.",
+    };
   }
 
   const weakAppCount = a ? a.iosTopApps.filter((x) => x.isWeak).length : 0;
@@ -328,21 +433,32 @@ function evaluateAndroid(m: FeasibilityManualInputs, a: FeasibilityAutoSignals |
     "Verified: flat or declining 12-month trend."
   );
 
+  const manualWeakAndroid: boolean | null | undefined =
+    m.androidNewAppVelocity === true || m.androidAsoTitleGap === true
+      ? true
+      : m.androidNewAppVelocity === false || m.androidAsoTitleGap === false
+        ? false
+        : null;
+
   const weak = boolCheck(
     {
       key: "weak_competition",
       title: "Weak Competition",
-      threshold: "New apps (< 6 months) hitting 10k+ downloads, or ASO title gap",
+      threshold: "New apps (< 6 months) hitting 10k+ downloads, or Play Store title/short-desc ASO gap",
     },
-    m.androidNewAppVelocity,
-    "Verified: young apps (< 6 months) already at 10k+ downloads (AppBrain).",
-    "Verified: no young apps gaining traction.",
+    manualWeakAndroid,
+    m.androidNewAppVelocity === true && m.androidAsoTitleGap === true
+      ? "Verified: young apps (< 6 mos) hitting 10k+ downloads AND top apps miss target phrase in title/short description."
+      : m.androidNewAppVelocity === true
+        ? "Verified: young apps (< 6 months) already at 10k+ downloads (AppBrain)."
+        : "Verified: top-ranking Google Play apps omit the target phrase in their title/short description (ASO gap).",
+    "Verified: incumbents are entrenched and already target the keyword in Play Store metadata.",
     a
       ? {
           value: a.androidAsoGapAuto,
           trueEvidence: `ASO gap: none of ${a.androidTitlesChecked} audited Android competitor titles contain "${a.targetKeyword}".`,
           falseEvidence: `No ASO gap: audited Android competitor titles already target "${a.targetKeyword}".`,
-          unknownEvidence: `Not enough audited Android competitor titles (${a.androidTitlesChecked}) — check AppBrain velocity manually.`,
+          unknownEvidence: `Not enough audited Android competitor titles (${a.androidTitlesChecked}) — check AppBrain velocity or Play titles manually.`,
         }
       : undefined
   );
@@ -532,7 +648,7 @@ export function buildVerificationLinks(options: {
         tool: "Google Keyword Planner",
         url: "https://ads.google.com/aw/keywordplanner/home",
         checks: ["demand", "proven_money"],
-        note: `Search "${options.keyword}" + template / calculator / generator / tracker. Need 2,000+ searches and a $1.00+ bid.`,
+        note: `100% Free — click "Create an account without a campaign" during signup to skip credit card. Search "${options.keyword}" + template / calculator / generator / tracker (need 2,000+ searches & $1.00+ bid).`,
       },
       {
         id: "google_serp",
@@ -630,4 +746,140 @@ export function defaultGatePlatform(candidatePlatforms: string[]): GatePlatform 
     if (isGatePlatform(p)) return p;
   }
   return "Web / SaaS";
+}
+
+export interface FeasibilityExportEntry {
+  rank: number;
+  problemTitle: string;
+  platform: GatePlatform;
+  targetKeyword: string;
+  engineVerdict: EngineVerdict;
+  engineScore: number;
+  gate: ZeroCostGateResult;
+  comparison: EngineGateComparison;
+  manualInputs: FeasibilityManualInputs;
+}
+
+export function formatFeasibilityMarkdownSection(
+  entries: FeasibilityExportEntry[]
+): string {
+  if (entries.length === 0) return "";
+  const lines: string[] = [
+    "",
+    "---",
+    "",
+    "## Zero-Cost 3-of-4 Product Feasibility Gate Calibration",
+    "",
+    "| Rank | Candidate | Platform | Keyword | Engine Verdict | 3-of-4 Gate | Alignment |",
+    "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+  ];
+
+  for (const e of entries) {
+    const cleanTitle = e.problemTitle.replace(/\|/g, "/");
+    const cleanKw = e.targetKeyword.replace(/\|/g, "/");
+    lines.push(
+      `| #${e.rank} | ${cleanTitle} | ${e.platform} | \`${cleanKw}\` | ${e.engineVerdict} (${e.engineScore}/100) | ${e.gate.verdictLabel} | ${e.comparison.headline.split(" — ")[1] ?? e.comparison.kind} |`
+    );
+  }
+
+  for (const e of entries) {
+    const m = e.manualInputs;
+    const estCpi = estimateIosCpiFromSuggestedBid(m.iosSuggestedBid);
+    const details: string[] = [];
+    if (isFiniteNumber(m.webMonthlySearches)) {
+      details.push(`Keyword Planner: ${m.webMonthlySearches.toLocaleString("en-US")}/mo`);
+    }
+    if (isFiniteNumber(m.webTopOfPageBid)) {
+      details.push(`Top-of-Page CPC: $${m.webTopOfPageBid.toFixed(2)}`);
+    }
+    if (isFiniteNumber(m.webSimilarwebMonthlyVisits)) {
+      details.push(`Similarweb Visits: ${m.webSimilarwebMonthlyVisits.toLocaleString("en-US")}/mo`);
+    }
+    if (isFiniteNumber(m.webSimilarwebBounceRatePct)) {
+      details.push(`Similarweb Bounce: ${m.webSimilarwebBounceRatePct}%`);
+    }
+    if (isFiniteNumber(m.iosSearchPopularity)) {
+      details.push(`Apple Search Popularity: ${m.iosSearchPopularity}`);
+    }
+    if (estCpi !== null) {
+      details.push(`Estimated iOS CPI (Bid × 2): $${estCpi.toFixed(2)}`);
+    }
+    if (isFiniteNumber(m.iosIapMonthlyPrice)) {
+      details.push(`Competitor IAP: $${m.iosIapMonthlyPrice.toFixed(2)}/mo`);
+    }
+    if (Array.isArray(m.androidMonetizationSdks) && m.androidMonetizationSdks.length > 0) {
+      details.push(`AppBrain SDKs: ${m.androidMonetizationSdks.join(", ")}`);
+    }
+    const complaints = (m.iosTopComplaints ?? []).filter((c) => c.trim().length > 0);
+    const phrases = (m.androidAutocompletePhrases ?? []).filter((p) => p.trim().length > 0);
+
+    if (details.length > 0 || complaints.length > 0 || phrases.length > 0 || m.notes) {
+      lines.push("", `### Rank #${e.rank} — ${e.problemTitle} (${e.platform})`);
+      if (details.length > 0) lines.push(`- **Observed Metrics:** ${details.join(" · ")}`);
+      if (complaints.length > 0) {
+        lines.push(`- **Top 1★–2★ Complaints to Fix:** ${complaints.map((c, i) => `(${i + 1}) ${c}`).join(" | ")}`);
+      }
+      if (phrases.length > 0) {
+        lines.push(`- **Play Store Autocomplete Phrases:** ${phrases.join(", ")}`);
+      }
+      if (m.notes) lines.push(`- **Notes:** ${m.notes}`);
+    }
+  }
+
+  return lines.join("\n") + "\n";
+}
+
+function csvCell(val: string | number | null | undefined): string {
+  const s = val === null || val === undefined ? "" : String(val);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+export function formatFeasibilityCsvSection(entries: FeasibilityExportEntry[]): string {
+  if (entries.length === 0) return "";
+  const lines: string[] = [
+    "",
+    "# ZERO_COST_FEASIBILITY_GATE_V1",
+    [
+      "Rank",
+      "ProblemTitle",
+      "Platform",
+      "TargetKeyword",
+      "EngineVerdict",
+      "EngineScore",
+      "GateVerdict",
+      "GatePassCount",
+      "Alignment",
+      "EstimatedIosCpi",
+      "SimilarwebBouncePct",
+      "TopComplaints",
+    ].join(","),
+  ];
+
+  for (const e of entries) {
+    const estCpi = estimateIosCpiFromSuggestedBid(e.manualInputs.iosSuggestedBid);
+    const complaints = (e.manualInputs.iosTopComplaints ?? [])
+      .filter((c) => c.trim().length > 0)
+      .join(" | ");
+    lines.push(
+      [
+        csvCell(e.rank),
+        csvCell(e.problemTitle),
+        csvCell(e.platform),
+        csvCell(e.targetKeyword),
+        csvCell(e.engineVerdict),
+        csvCell(e.engineScore),
+        csvCell(e.gate.verdict),
+        csvCell(`${e.gate.passCount}/4`),
+        csvCell(e.comparison.kind),
+        csvCell(estCpi !== null ? `$${estCpi.toFixed(2)}` : ""),
+        csvCell(
+          isFiniteNumber(e.manualInputs.webSimilarwebBounceRatePct)
+            ? `${e.manualInputs.webSimilarwebBounceRatePct}%`
+            : ""
+        ),
+        csvCell(complaints),
+      ].join(",")
+    );
+  }
+  return lines.join("\n") + "\n";
 }

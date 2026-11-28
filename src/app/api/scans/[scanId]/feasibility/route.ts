@@ -41,18 +41,42 @@ import {
 const ManualInputsSchema = z.object({
   webMonthlySearches: z.number().int().min(0).max(100_000_000).nullable().optional(),
   webTopOfPageBid: z.number().min(0).max(10_000).nullable().optional(),
+  webSimilarwebMonthlyVisits: z.number().int().min(0).max(10_000_000_000).nullable().optional(),
+  webSimilarwebBounceRatePct: z.number().min(0).max(100).nullable().optional(),
   webTop5WeakSupply: z.boolean().nullable().optional(),
   webMetaAd60Days: z.boolean().nullable().optional(),
   webClearAdvantage: z.boolean().nullable().optional(),
   iosSearchPopularity: z.number().int().min(0).max(100).nullable().optional(),
+  iosSuggestedBid: z.number().min(0).max(10_000).nullable().optional(),
   iosTopAppsWeak: z.boolean().nullable().optional(),
   iosIapMonthlyPrice: z.number().min(0).max(10_000).nullable().optional(),
+  iosTopComplaints: z.array(z.string().trim().max(240)).max(3).nullable().optional(),
   iosFixesTopComplaint: z.boolean().nullable().optional(),
+  androidAutocompletePhrases: z.array(z.string().trim().max(120)).max(12).nullable().optional(),
   androidRisingTrend: z.boolean().nullable().optional(),
+  androidAsoTitleGap: z.boolean().nullable().optional(),
   androidNewAppVelocity: z.boolean().nullable().optional(),
   androidMonetizationSdks: z.array(z.enum(ANDROID_MONETIZATION_SDKS)).max(10).nullable().optional(),
   androidClearAdvantage: z.boolean().nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+const ClientIosAppSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  seller: z.string().trim().max(120).nullable().optional(),
+  rating: z.number().min(0).max(5).nullable().optional(),
+  ratingCount: z.number().int().min(0).max(500_000_000).nullable().optional(),
+  lastUpdatedIso: z.string().trim().max(40).nullable().optional(),
+  daysSinceUpdate: z.number().int().min(0).max(20_000).nullable().optional(),
+  price: z.string().trim().max(40).nullable().optional(),
+  url: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((u) => /^https:\/\/(apps|itunes)\.apple\.com\//i.test(u), "Must be an Apple App Store URL")
+    .nullable()
+    .optional(),
+  isWeak: z.boolean(),
 });
 
 const UpsertFeasibilitySchema = z.object({
@@ -61,6 +85,7 @@ const UpsertFeasibilitySchema = z.object({
   targetKeyword: z.string().trim().min(1).max(120).optional(),
   manualInputs: ManualInputsSchema.optional(),
   refreshAutoSignals: z.boolean().optional().default(false),
+  clientIosApps: z.array(ClientIosAppSchema).max(5).optional(),
 });
 
 function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -344,19 +369,38 @@ export async function POST(
     );
     let autoRefreshedAt = existingRow?.autoRefreshedAt ?? null;
 
-    if (parsed.data.refreshAutoSignals || !autoSignals) {
-      const iosLookup = parsed.data.refreshAutoSignals
-        ? await fetchIosTopApps({
-            keyword: targetKeyword,
-            appStoreCountryCode: appStoreCc,
-          })
-        : autoSignals
-          ? {
-              status: autoSignals.iosLookupStatus,
-              apps: autoSignals.iosTopApps,
-              error: autoSignals.iosLookupError ?? undefined,
-            }
-          : { status: "skipped" as const, apps: [] };
+    const hasClientIosApps = Array.isArray(parsed.data.clientIosApps);
+    if (parsed.data.refreshAutoSignals || hasClientIosApps || !autoSignals) {
+      const iosLookup = hasClientIosApps
+        ? {
+            status:
+              parsed.data.clientIosApps!.length > 0
+                ? ("ok" as const)
+                : ("empty" as const),
+            apps: parsed.data.clientIosApps!.map((a) => ({
+              name: a.name,
+              seller: a.seller ?? null,
+              rating: a.rating ?? null,
+              ratingCount: a.ratingCount ?? null,
+              lastUpdatedIso: a.lastUpdatedIso ?? null,
+              daysSinceUpdate: a.daysSinceUpdate ?? null,
+              price: a.price ?? null,
+              url: a.url ?? null,
+              isWeak: a.isWeak,
+            })),
+          }
+        : parsed.data.refreshAutoSignals
+          ? await fetchIosTopApps({
+              keyword: targetKeyword,
+              appStoreCountryCode: appStoreCc,
+            })
+          : autoSignals
+            ? {
+                status: autoSignals.iosLookupStatus,
+                apps: autoSignals.iosTopApps,
+                error: autoSignals.iosLookupError ?? undefined,
+              }
+            : { status: "skipped" as const, apps: [] };
 
       autoSignals = computeAutoSignals({
         targetKeyword,
@@ -368,7 +412,7 @@ export async function POST(
         benchmarkSearchCpc: benchmark.avgSearchCpc ?? null,
         nowIso,
       });
-      if (parsed.data.refreshAutoSignals) {
+      if (parsed.data.refreshAutoSignals || hasClientIosApps) {
         autoRefreshedAt = nowIso;
       }
     }
