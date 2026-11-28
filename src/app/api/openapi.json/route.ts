@@ -153,6 +153,16 @@ export function GET() {
           post: { summary: "Create an expiring read-only client share link" },
           delete: { summary: "Revoke an existing share link" },
         },
+        "/api/scans/{scanId}/feasibility": {
+          get: {
+            summary:
+              "Get Zero-Cost 3-of-4 Feasibility Gate evaluations and pre-filled verification links for Top-5 candidates",
+          },
+          post: {
+            summary:
+              "Persist manual verification figures and optionally refresh live iTunes Search API + proxy signals",
+          },
+        },
       },
     },
     {

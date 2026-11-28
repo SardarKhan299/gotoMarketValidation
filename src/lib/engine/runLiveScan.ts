@@ -265,11 +265,11 @@ export async function executeAndPersistLiveScan(
     const competitorResult = options.harvestOverride
       ? { auditsByTheme: {}, competitorQueryLogs: [] }
       : await harvestCompetitorsForTop5({
-          countryCode: countryPack.code,
-          countryName: countryPack.name,
-          top5Candidates: evaluated.top5Candidates,
-          serperApiKey,
-        });
+        countryCode: countryPack.code,
+        countryName: countryPack.name,
+        top5Candidates: evaluated.top5Candidates,
+        serperApiKey,
+      });
 
     const retrievedAtIso = new Date().toISOString();
     const evidenceRows = evaluated.scrubbedItems.map((item) => ({

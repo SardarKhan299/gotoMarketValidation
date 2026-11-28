@@ -427,6 +427,39 @@ export const rateLimitBuckets = sqliteTable("rate_limit_buckets", {
   count: integer("count").notNull().default(1),
 });
 
+/**
+ * Zero-Cost Product Feasibility Gate (3-of-4 rule) per Top-5 candidate.
+ * Auto signals come from free public APIs / harvested evidence; manual inputs are
+ * user-entered verification figures (classified as user-entered assumptions).
+ * Never alters the v1.0.0 deterministic scoring engine.
+ */
+export const feasibilityGates = sqliteTable(
+  "feasibility_gates",
+  {
+    id: text("id").primaryKey(),
+    candidateId: text("candidate_id")
+      .notNull()
+      .unique()
+      .references(() => top5Candidates.id, { onDelete: "cascade" }),
+    scanId: text("scan_id")
+      .notNull()
+      .references(() => scans.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id").notNull().default("ws_default"),
+    platform: text("platform").notNull(),
+    targetKeyword: text("target_keyword"),
+    autoSignalsJson: text("auto_signals_json"),
+    manualInputsJson: text("manual_inputs_json").notNull().default("{}"),
+    gateResultJson: text("gate_result_json"),
+    gateVersion: text("gate_version").notNull().default("1.0.0"),
+    autoRefreshedAt: text("auto_refreshed_at"),
+    updatedAt: text("updated_at").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (table) => [index("feasibility_gates_scan_idx").on(table.scanId)]
+);
+
 export type CountryPackRow = typeof countryPacks.$inferSelect;
 export type ScanRow = typeof scans.$inferSelect;
 export type EvidenceItemRow = typeof evidenceItems.$inferSelect;
@@ -441,3 +474,4 @@ export type ScanJobRow = typeof scanJobs.$inferSelect;
 export type ScanJobItemRow = typeof scanJobItems.$inferSelect;
 export type WorkspaceShareRow = typeof workspaceShares.$inferSelect;
 export type SecurityAuditEventRow = typeof securityAuditEvents.$inferSelect;
+export type FeasibilityGateRow = typeof feasibilityGates.$inferSelect;

@@ -16,6 +16,10 @@ import type {
 } from "@/db/schema";
 import { ExecutionPhase56Panel } from "@/components/ExecutionPhase56Panel";
 import {
+  FeasibilityGatePanel,
+  type FeasibilityCandidatePayload,
+} from "@/components/FeasibilityGatePanel";
+import {
   ErrorState,
   PartialDataBanner,
   PermissionDeniedState,
@@ -69,6 +73,7 @@ type PrimaryReportTab =
   | "audit_log";
 type CandidateDetailTab =
   | "pillars"
+  | "feasibility"
   | "seo"
   | "mobile_marketing"
   | "competitors"
@@ -144,6 +149,9 @@ export default function ScanResultsPage() {
   const [trackersByCandidate, setTrackersByCandidate] = useState<
     Record<string, ExecutionTrackerRow>
   >({});
+  const [feasibilityByCandidate, setFeasibilityByCandidate] = useState<
+    Record<string, FeasibilityCandidatePayload>
+  >({});
   const [classEText, setClassEText] = useState("");
   const [classEMsg, setClassEMsg] = useState<string | null>(null);
   const [addingClassE, setAddingClassE] = useState(false);
@@ -203,6 +211,20 @@ export default function ScanResultsPage() {
               map[tr.candidateId] = tr;
             }
             setTrackersByCandidate(map);
+          }
+        })
+        .catch(() => {});
+      void fetch(`/api/scans/${scanId}/feasibility${shareSuffix}`)
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<{
+                gatesByCandidate?: Record<string, FeasibilityCandidatePayload>;
+              }>)
+            : null
+        )
+        .then((fgJson) => {
+          if (fgJson?.gatesByCandidate) {
+            setFeasibilityByCandidate(fgJson.gatesByCandidate);
           }
         })
         .catch(() => {});
@@ -1259,6 +1281,22 @@ export default function ScanResultsPage() {
                       <button
                         type="button"
                         role="tab"
+                        aria-selected={detailTab === "feasibility"}
+                        onClick={() => setDetailTab("feasibility")}
+                        className={`min-h-[44px] border-b-2 font-semibold transition ${
+                          detailTab === "feasibility"
+                            ? "border-blue-700 text-blue-700"
+                            : "border-transparent text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        3-of-4 Gate
+                        {feasibilityByCandidate[activeCandidate.id]
+                          ? ` (${feasibilityByCandidate[activeCandidate.id].gate.passCount}/4)`
+                          : ""}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
                         aria-selected={detailTab === "seo"}
                         onClick={() => setDetailTab("seo")}
                         className={`min-h-[44px] border-b-2 font-semibold transition ${
@@ -1856,6 +1894,24 @@ export default function ScanResultsPage() {
                           </ul>
                         </div>
                       </div>
+                    )}
+
+                    {/* SUB-TAB 1B: ZERO-COST 3-OF-4 FEASIBILITY GATE */}
+                    {detailTab === "feasibility" && (
+                      <FeasibilityGatePanel
+                        scanId={scan.id}
+                        candidateId={activeCandidate.id}
+                        initialData={feasibilityByCandidate[activeCandidate.id] ?? null}
+                        readOnly={
+                          Boolean(data.viaShare) || data.accessRole === "read_only_client"
+                        }
+                        onUpdated={(next) =>
+                          setFeasibilityByCandidate((prev) => ({
+                            ...prev,
+                            [next.candidateId]: next,
+                          }))
+                        }
+                      />
                     )}
 
                     {/* SUB-TAB 5: PHASE 5–6 SMOKE TEST & MVP BENCHMARKS */}
