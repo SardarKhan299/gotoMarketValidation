@@ -215,9 +215,8 @@ export const validationLeads = sqliteTable(
     email: text("email").notNull(),
     exposureScore: integer("exposure_score").notNull().default(0),
     depositCents: integer("deposit_cents").notNull().default(0),
-    stripeSessionId: text("stripe_session_id"),
     paymentStatus: text("payment_status", {
-      enum: ["waitlist", "pending_stripe", "paid_stripe", "simulated_deposit", "concierge_pilot"],
+      enum: ["waitlist", "simulated_deposit", "concierge_pilot"],
     })
       .notNull()
       .default("waitlist"),
@@ -239,7 +238,7 @@ export const analyticsEvents = sqliteTable(
     route: text("route").notNull(),
     section: text("section").notNull().default("overview"),
     eventType: text("event_type", {
-      enum: ["page_view", "heartbeat", "tab_switch", "scan_run", "waitlist_signup", "stripe_deposit"],
+      enum: ["page_view", "heartbeat", "tab_switch", "scan_run", "waitlist_signup"],
     }).notNull(),
     eventCount: integer("event_count").notNull().default(1),
     durationSeconds: integer("duration_seconds").notNull().default(0),

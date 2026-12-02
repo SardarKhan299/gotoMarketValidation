@@ -9,7 +9,7 @@ Build a full-stack multi-tenant SaaS application that discovers **150–200 real
 - **Framework:** Next.js (App Router, TypeScript, Tailwind CSS, shadcn/ui, Lucide icons)
 - **Cloudflare Adapter:** `@opennextjs/cloudflare` targeting Cloudflare Workers (`nodejs_compat` enabled, compatibility date `>= 2024-09-23`, NO `export const runtime = "edge"`).
 - **Database:** Cloudflare D1 (SQLite) via Drizzle ORM (`drizzle-orm/d1`).
-- **Storage:** Cloudflare R2 bucket (`EXPORTS_BUCKET`) for downloadable CSV/Markdown/PDF audit reports.
+- **Storage:** Cloudflare R2 bucket (`EXPORTS_BUCKET`) for downloadable CSV audit reports.
 - **Async Background Execution:** Cloudflare Queues (`SCAN_QUEUE`) or non-blocking batch workers for harvesting 150–200 items and running Map-Reduce Gemini evaluations.
 - **External APIs:**
   - `SERPER_API_KEY`: Geo-locked Google Search API (`gl` + `hl` parameters, `num: 20` per query).
@@ -65,7 +65,7 @@ Build a full-stack multi-tenant SaaS application that discovers **150–200 real
   3. **Gate 1–3 Live Conversion Tracker** measuring interview pain confirmation (`>= 60%`), visitor-to-signup conversion (`>= 5%`), deposit conversion, and `LTV:CAC >= 4:1`.
 
 ### 3.6 Mandatory End-of-Report Transparency Summary (`/results/[scanId]`)
-Every scan report UI and downloadable Markdown/CSV export MUST end with a complete **Transparency & Audit Summary** containing:
+Every scan report UI and downloadable CSV export MUST end with a complete **Transparency & Audit Summary** containing:
 1. **Platforms & Data Breakdown:** Exact counts and percentages of `Class A`, `Class B`, `Class C`, and `Class D` items across `Web / SaaS`, `Android`, and `iOS`.
 2. **Searchable 150–200 Problem Register:** All discovered problems with `Evidence ID`, `Platform`, `Class`, `English Summary`, `Native Excerpt`, and clickable `Source URL`.
 3. **Exact Searches & Endpoints Executed:** Every search query (`q`, `gl`, `hl`) and RSS/JSON API URL called during the run.
@@ -91,6 +91,6 @@ Create tables for:
 3. **Build Backend Pipeline:** Implement `countryHarvester.ts`, `competitorHarvester.ts`, `evaluateBatch.ts`, and `auditReportBuilder.ts`.
 4. **Build Frontend Views:**
    - `/` — Country & Platform Scan Launcher + Recent Scans list
-   - `/results/[scanId]` — Top 5 Ranked Opportunities, Pitch/Script Drawer, Searchable 150–200 Problem Table, and the 5-Part End-of-Report Transparency Summary + CSV/Markdown Export button
+   - `/results/[scanId]` — Top 5 Ranked Opportunities, Pitch/Script Drawer, Searchable 150–200 Problem Table, and the 5-Part End-of-Report Transparency Summary + CSV Export button
    - `/v/[slug]` — Public Hosted Validation Landing Page + Interactive 5-Question Calculator + Stripe Deposit Checkout
 5. **QA Verification:** Run a full test scan for `Netherlands (NL)` in the local Workers preview server, verify `150–200` real URLs are saved, verify Top 5 deterministic scoring and Kill-Switches, test `/v/[slug]` calculator interaction, and confirm zero build/type errors via `npm run build`.

@@ -92,7 +92,6 @@ export function isSupportedCountryCode(rawCode: string): boolean {
 export function getCapabilitySummary(options?: {
   geminiConfigured?: boolean;
   serperConfigured?: boolean;
-  stripeConfigured?: boolean;
 }) {
   const onWorkers = detectWorkersRuntime();
   return {
@@ -110,7 +109,6 @@ export function getCapabilitySummary(options?: {
     optionalIntegrations: {
       geminiSynthesis: Boolean(options?.geminiConfigured),
       serperGoogleSearch: Boolean(options?.serperConfigured),
-      stripeLiveDeposits: Boolean(options?.stripeConfigured),
     },
     runtimeLimits: {
       isCloudflareWorkers: onWorkers,
@@ -210,5 +208,3 @@ export const BatchScanJobRequestSchema = z.object({
     .optional(),
 });
 
-export type ValidatedSingleScanRequest = z.infer<typeof SingleScanRequestSchema>;
-export type ValidatedBatchScanJobRequest = z.infer<typeof BatchScanJobRequestSchema>;

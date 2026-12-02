@@ -31,7 +31,6 @@ import { POST as addClassERoute } from "@/app/api/scans/[scanId]/class-e/route";
 import { GET as getJobByIdRoute, POST as postJobActionRoute } from "@/app/api/jobs/[jobId]/route";
 import { POST as postJobsRoute } from "@/app/api/jobs/route";
 import { GET as getCapabilitiesRoute } from "@/app/api/capabilities/route";
-import { GET as getWorkspaceRoute, POST as postWorkspaceRoute } from "@/app/api/workspace/route";
 import { GET as getOpenApiRoute } from "@/app/api/openapi.json/route";
 import nextConfig from "../next.config";
 import sitemap from "@/app/sitemap";
@@ -431,7 +430,7 @@ test("Workspace isolation, read-only client RBAC, expiring/revocable share links
     );
     assert.equal(roDelete.status, 403);
 
-    // 3. Owner creates a client share link -> Tenant B can view & export Markdown with ?share=token, then revoke blocks it!
+    // 3. Owner creates a client share link -> Tenant B can view the scan with ?share=token, then revoke blocks it!
     const shareRes = await createShareRoute(
       new Request(`http://localhost/api/scans/${scanA.scanId}/shares`, {
         method: "POST",
@@ -453,18 +452,6 @@ test("Workspace isolation, read-only client RBAC, expiring/revocable share links
       { params: Promise.resolve({ scanId: scanA.scanId }) }
     );
     assert.equal(sharedRead.status, 200);
-
-    const sharedMd = await getScanByIdRoute(
-      new Request(
-        `http://localhost/api/scans/${scanA.scanId}?format=markdown&share=${shareJson.share.token}`,
-        { headers: { cookie: wsBCookie } }
-      ),
-      { params: Promise.resolve({ scanId: scanA.scanId }) }
-    );
-    assert.equal(sharedMd.status, 200);
-    const mdText = await sharedMd.text();
-    assert.match(mdText, /Report Version:\*\* `v2\.0\.0`/);
-    assert.match(mdText, /Scoring Methodology:\*\* `v1\.0\.0`/);
 
     // Revoke share link -> immediate 403
     const revokeRes = await revokeShareRoute(
@@ -526,7 +513,7 @@ test("Workspace isolation, read-only client RBAC, expiring/revocable share links
 
     // 6. Public sitemap never leaks /results/ or /v/ URLs
     const entries = sitemap();
-    assert.equal(entries.length, 54); // /, /markets, /privacy, /terms + 50 market pages
+    assert.equal(entries.length, 52); // /, /markets + 50 market pages
     assert.equal(
       entries.some((e) => e.url.includes("/results/") || e.url.includes("/v/")),
       false
@@ -557,44 +544,13 @@ test("Capabilities API, Workspace RBAC session cookies, Jobs HTTP routes, OpenAP
     assert.equal(capJson.summary.scoringMethodologyVersion, "1.0.0");
     assert.deepEqual(capJson.summary.tierCounts, { tier1: 16, tier2: 12, tier3: 12, tier4: 10 });
 
-    // 2. POST /api/workspace issues signed HttpOnly cookie and validates roles
-    const badRoleRes = await postWorkspaceRoute(
-      new Request("https://gtm-validation-engine.sardar-khan299.workers.dev/api/workspace", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: "ws_demo", role: "super_root" }),
-      })
-    );
-    assert.equal(badRoleRes.status, 400);
-
-    const switchRoRes = await postWorkspaceRoute(
-      new Request("https://gtm-validation-engine.sardar-khan299.workers.dev/api/workspace", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: "ws_demo", role: "read_only_client" }),
-      })
-    );
-    assert.equal(switchRoRes.status, 200);
-    const setCookie = switchRoRes.headers.get("Set-Cookie") ?? "";
-    assert.match(setCookie, /gtm_ws_session=/);
-    assert.match(setCookie, /HttpOnly/);
-    assert.match(setCookie, /SameSite=Lax/);
-    assert.match(setCookie, /Secure/);
-
-    const cookiePair = setCookie.split(";")[0];
-    const verifyWsRes = await getWorkspaceRoute(
-      new Request("https://gtm-validation-engine.sardar-khan299.workers.dev/api/workspace", {
-        headers: { cookie: cookiePair },
-      })
-    );
-    const verifyWsJson = (await verifyWsRes.json()) as {
-      session: { workspaceId: string; role: string };
-      auditEvents: unknown[];
-    };
-    assert.equal(verifyWsJson.session.workspaceId, "ws_demo");
-    assert.equal(verifyWsJson.session.role, "read_only_client");
-    // Read-only clients do not receive admin security audit logs
-    assert.equal(verifyWsJson.auditEvents.length, 0);
+    // 2. Signed read-only client session cookie
+    const cookiePair = await makeCookieHeader({
+      workspaceId: "ws_demo",
+      userId: "ro_1",
+      role: "read_only_client",
+      issuedAt: Date.now(),
+    });
 
     // 3. Read-only client is denied POST /api/jobs (403), while researcher succeeds (201) & cancels (200)
     const roJobCreate = await postJobsRoute(

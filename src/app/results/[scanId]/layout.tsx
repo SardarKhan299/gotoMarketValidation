@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { scans, top5Candidates } from "@/db/schema";
-import { buildHreflangAlternates, getSiteUrl } from "@/lib/seo/siteConfig";
+import { getSiteUrl } from "@/lib/seo/siteConfig";
 
 export async function generateMetadata({
   params,
@@ -30,7 +30,6 @@ export async function generateMetadata({
         ],
         alternates: {
           canonical: `${siteUrl}/results/${scan.id}`,
-          languages: buildHreflangAlternates(`/results/${scan.id}`),
         },
         openGraph: {
           title,

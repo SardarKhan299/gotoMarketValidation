@@ -21,12 +21,6 @@ export async function GET() {
   const summary = getCapabilitySummary({
     geminiConfigured: isKeyPresent(keys.geminiApiKey),
     serperConfigured: isKeyPresent(keys.serperApiKey),
-    stripeConfigured: Boolean(
-      keys.stripeSecretKey &&
-        keys.stripeSecretKey.trim().startsWith("sk_") &&
-        keys.stripeSecretKey.trim().length > 20 &&
-        !keys.stripeSecretKey.includes("placeholder")
-    ),
   });
 
   return NextResponse.json({

@@ -130,7 +130,7 @@ export function GET() {
               {
                 name: "format",
                 in: "query",
-                schema: { type: "string", enum: ["json", "markdown", "csv"] },
+                schema: { type: "string", enum: ["json", "csv"] },
               },
               {
                 name: "share",

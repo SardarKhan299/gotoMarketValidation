@@ -24,5 +24,5 @@ English (EN), Dutch (NL), German (DE), French (FR), Spanish (ES), Italian (IT), 
 ## 5. Structured Application Routes
 - `/` — Country & Platform Scan Launcher, Saved Scans, Cross-Country Market & CPI Matrix.
 - `/markets/[country]` — Indexable SSR SEO/GEO benchmark pages (`nl`, `de`, `uk`, `us`, `ae`).
-- `/results/[scanId]` — Top 5 Ranked Opportunities, SEO Keyword Playbooks, Mobile CPI Budgets, 150–200 Problem Register, 5-Part Transparency Audit, Markdown & CSV exports.
+- `/results/[scanId]` — Top 5 Ranked Opportunities, SEO Keyword Playbooks, Mobile CPI Budgets, 150–200 Problem Register, and 5-Part Transparency Audit with CSV export.
 - `/v/[slug]` — Hosted Gate 2 Validation Landing Page with 5-question exposure calculator and refundable deposit checkout.

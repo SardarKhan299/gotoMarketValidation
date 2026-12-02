@@ -177,8 +177,14 @@ export async function createOrReuseScanJob(options: {
     };
   });
 
-  for (let i = 0; i < itemRows.length; i += 8) {
-    await options.db.insert(scanJobItems).values(itemRows.slice(i, i + 8));
+  // D1 allows at most 100 bound parameters per statement; size batches by column count.
+  const D1_MAX_BOUND_PARAMS = 100;
+  const rowsPerInsert = Math.max(
+    1,
+    Math.floor(D1_MAX_BOUND_PARAMS / Object.keys(itemRows[0] ?? { id: "" }).length)
+  );
+  for (let i = 0; i < itemRows.length; i += rowsPerInsert) {
+    await options.db.insert(scanJobItems).values(itemRows.slice(i, i + rowsPerInsert));
   }
 
   await logSecurityAuditEvent(options.db, {

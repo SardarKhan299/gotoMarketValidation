@@ -12,7 +12,7 @@
 - **Limitations:** Regex scrubbing minimizes common personal identifiers in public forum/review text but cannot guarantee removal of unstructured names embedded in free-form prose.
 
 ### 1.2 Gate 2 Validation Leads & Deposits (`validation_leads`, `validation_pages`)
-- **Collected Fields:** Visitor-submitted `email`, diagnostic calculator `exposure_score`, optional reservation amount (`deposit_cents`), `payment_status`, and `stripe_session_id` (when live Stripe Checkout is enabled).
+- **Collected Fields:** Visitor-submitted `email`, diagnostic calculator `exposure_score`, optional reservation amount (`deposit_cents`), and `payment_status`.
 - **Payment Card Data:** Never touches application servers or Cloudflare D1; handled exclusively on hosted `checkout.stripe.com` when `STRIPE_SECRET_KEY` is configured.
 - **Right to Erasure (Art. 17 GDPR):** Visitors on `/v/[slug]` can trigger immediate self-service deletion via `DELETE /api/validate/[slug]`. The endpoint deletes matching `validation_leads` rows, enforces rate limiting (`8/min`), and logs only a truncated `SHA-256` hash of the email in `security_audit_events` (zero plaintext email retained in audit logs).
 
@@ -24,7 +24,6 @@
 - **Cloudflare Workers & D1 (`WEUR` region):** Compute execution and encrypted-at-rest SQLite persistence.
 - **Google Gemini API (`@google/genai`, optional):** Receives PII-scrubbed public excerpts only when `GEMINI_API_KEY` is configured.
 - **Serper.dev (optional):** Receives country/topic search queries only when `SERPER_API_KEY` is configured.
-- **Stripe (optional):** Processes refundable deposit checkouts when `STRIPE_SECRET_KEY` is configured.
 
 ---
 

@@ -98,8 +98,7 @@ export async function trackAppEvent(input: {
     | "heartbeat"
     | "tab_switch"
     | "scan_run"
-    | "waitlist_signup"
-    | "stripe_deposit";
+    | "waitlist_signup";
   durationSeconds?: number;
 }) {
   if (typeof window === "undefined") return;

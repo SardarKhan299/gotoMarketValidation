@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
   setActiveAnalyticsSection,
   trackAppEvent,
@@ -12,14 +12,12 @@ import type {
   CalculatorQuestion,
   LandingPageCopy,
 } from "@/lib/engine/pitchKitGenerator";
-import { useI18n } from "@/lib/i18n/LanguageContext";
 import {
   ArrowLeft,
   Calculator,
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   Layers,
   Loader2,
   Lock,
@@ -50,15 +48,11 @@ export default function HostedValidationLandingPage() {
 
 function HostedValidationLandingPageInner() {
   const params = useParams<{ slug: string }>();
-  const searchParams = useSearchParams();
   const slug = params?.slug ?? "";
-  const depositQueryStatus = searchParams?.get("deposit");
-  const { t } = useI18n();
 
   const [page, setPage] = useState<ValidationPageRow | null>(null);
   const [candidate, setCandidate] = useState<Top5CandidateRow | null>(null);
   const [scan, setScan] = useState<ScanRow | null>(null);
-  const [currencySymbol, setCurrencySymbol] = useState<string>("€");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const recordedVisitRef = useRef<string | null>(null);
@@ -67,9 +61,7 @@ function HostedValidationLandingPageInner() {
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [email, setEmail] = useState("");
-  const [selectedDepositCents, setSelectedDepositCents] = useState<number>(1500);
   const [signupSuccess, setSignupSuccess] = useState(false);
-  const [depositSuccess, setDepositSuccess] = useState(depositQueryStatus === "success");
   const [conciergeSuccess, setConciergeSuccess] = useState(false);
   const [gdprDeleteMsg, setGdprDeleteMsg] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<string | null>(null);
@@ -108,10 +100,6 @@ function HostedValidationLandingPageInner() {
         setPage(json.validationPage);
         setCandidate(json.candidate ?? null);
         setScan(json.scan ?? null);
-        if (json.marketCostBenchmark?.currencySymbol) {
-          setCurrencySymbol(json.marketCostBenchmark.currencySymbol);
-        }
-        setSelectedDepositCents(json.validationPage.depositCents || 1500);
 
         if (recordedVisitRef.current !== slug) {
           recordedVisitRef.current = slug;
@@ -169,7 +157,6 @@ function HostedValidationLandingPageInner() {
   const triggerAction = async (
     action:
       | "record_signup"
-      | "record_deposit"
       | "record_concierge"
       | "record_interview_confirmed"
       | "record_interview_rejected"
@@ -184,14 +171,11 @@ function HostedValidationLandingPageInner() {
           slug: page.slug,
           action,
           email: email || "founder@company.com",
-          depositCents: action === "record_concierge" ? 2500 : selectedDepositCents,
+          depositCents: action === "record_concierge" ? 2500 : undefined,
           exposureScore: totalRiskScore,
         }),
       });
-      const json = (await res.json()) as {
-        validationPage?: ValidationPageRow;
-        stripeCheckoutUrl?: string | null;
-      };
+      const json = (await res.json()) as { validationPage?: ValidationPageRow };
       if (res.ok && json.validationPage) {
         setPage(json.validationPage);
         if (action === "record_signup") {
@@ -207,17 +191,6 @@ function HostedValidationLandingPageInner() {
             section: `validation_${activeTab}`,
             eventType: "waitlist_signup",
           });
-        }
-        if (action === "record_deposit") {
-          void trackAppEvent({
-            section: `validation_${activeTab}`,
-            eventType: "stripe_deposit",
-          });
-          if (json.stripeCheckoutUrl) {
-            window.location.href = json.stripeCheckoutUrl;
-            return;
-          }
-          setDepositSuccess(true);
         }
       }
     } finally {
@@ -243,7 +216,6 @@ function HostedValidationLandingPageInner() {
       } else {
         setGdprDeleteMsg(`1-Click GDPR Purge completed (${json.removedRecords ?? 0} record(s) removed).`);
         setSignupSuccess(false);
-        setDepositSuccess(false);
         setConciergeSuccess(false);
       }
     } finally {
@@ -339,7 +311,7 @@ function HostedValidationLandingPageInner() {
               className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 font-semibold text-blue-700 hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.returnToReport}
+              Return to Report
             </Link>
           </div>
         </div>
@@ -398,7 +370,7 @@ function HostedValidationLandingPageInner() {
                 }`}
               >
                 <Calculator className="h-4 w-4" aria-hidden="true" />
-                <span>{t.tabCalculator}</span>
+                <span>1. Exposure Calculator</span>
               </button>
 
               <button
@@ -413,7 +385,7 @@ function HostedValidationLandingPageInner() {
                 }`}
               >
                 <Layers className="h-4 w-4" aria-hidden="true" />
-                <span>{t.tabMvpScope}</span>
+                <span>2. MVP Scope</span>
               </button>
 
               <button
@@ -428,7 +400,7 @@ function HostedValidationLandingPageInner() {
                 }`}
               >
                 <TrendingUp className="h-4 w-4" aria-hidden="true" />
-                <span>{t.tabTelemetry}</span>
+                <span>3. Gate 1–3 Telemetry</span>
               </button>
             </div>
 
@@ -558,12 +530,6 @@ function HostedValidationLandingPageInner() {
                     </div>
                     <p className="mt-1 text-amber-900">{landingCopy.nonLegalAdviceDisclaimer}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold">
-                      <Link href="/privacy" className="text-amber-950 underline">
-                        Privacy Policy (GDPR / AVG)
-                      </Link>
-                      <Link href="/terms" className="text-amber-950 underline">
-                        Terms &amp; Liability Boundary
-                      </Link>
                       {landingCopy.storePreOrderUrl && (
                         <a
                           href={landingCopy.storePreOrderUrl}
@@ -632,7 +598,7 @@ function HostedValidationLandingPageInner() {
           </div>
         </div>
 
-        {/* Right 5 Cols: Waitlist + Stripe Deposit */}
+        {/* Right 5 Cols: Waitlist + Concierge */}
         <div className="space-y-4 lg:col-span-5">
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs">
             <div className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
@@ -640,14 +606,14 @@ function HostedValidationLandingPageInner() {
               Pilot Access
             </div>
             <h3 className="mt-2 text-base font-semibold text-slate-900">
-              {t.reserveSlotHeading}
+              Reserve Early-Access Slot
             </h3>
-            <p className="mt-1 text-xs text-slate-600">{t.reserveSlotSubheading}</p>
+            <p className="mt-1 text-xs text-slate-600">Join the waitlist or request a concierge pilot for priority onboarding.</p>
 
             <div className="mt-5 space-y-5">
               <div>
                 <label htmlFor="pilot-email" className="block text-xs font-semibold text-slate-900">
-                  {t.workEmailLabel}
+                  Work Email
                 </label>
                 <div className="mt-1.5 flex gap-2">
                   <input
@@ -665,70 +631,18 @@ function HostedValidationLandingPageInner() {
                     className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t.joinBtn}</span>
+                    <span>Join</span>
                   </button>
                 </div>
                 {signupSuccess && (
                   <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-emerald-700">
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t.waitlistAdded}
+                    Added to pilot waitlist.
                   </p>
                 )}
               </div>
 
               <div className="border-t border-slate-100 pt-4">
-                <div className="text-xs font-semibold text-slate-900">
-                  {t.depositTierLabel}
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {[
-                    { cents: 500, label: `${currencySymbol}5 Solo` },
-                    { cents: 1500, label: `${currencySymbol}15 Pro` },
-                    { cents: 2500, label: `${currencySymbol}25 Team` },
-                  ].map((tier) => (
-                    <button
-                      key={tier.cents}
-                      type="button"
-                      aria-pressed={selectedDepositCents === tier.cents}
-                      onClick={() => setSelectedDepositCents(tier.cents)}
-                      className={`min-h-[44px] rounded-lg border font-mono text-xs font-semibold transition ${
-                        selectedDepositCents === tier.cents
-                          ? "border-blue-700 bg-blue-700 text-white"
-                          : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
-                      }`}
-                    >
-                      {tier.label}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={submittingAction === "record_deposit"}
-                  onClick={() => triggerAction("record_deposit")}
-                  className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {submittingAction === "record_deposit" ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      <span>Processing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        Reserve ({currencySymbol}{(selectedDepositCents / 100).toFixed(2)} Refundable)
-                      </span>
-                    </>
-                  )}
-                </button>
-
-                {depositSuccess && (
-                  <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
-                    Refundable {currencySymbol}{(selectedDepositCents / 100).toFixed(2)} deposit recorded.
-                  </div>
-                )}
-
                 <button
                   type="button"
                   disabled={submittingAction === "record_concierge"}

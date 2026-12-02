@@ -657,7 +657,7 @@ export function FeasibilityGatePanel({
               Record Observed Verification Figures (User-Entered Proof)
             </h3>
             <p className="text-[11px] text-slate-600">
-              Manual observations override auto proxies without changing the engine&apos;s v1.0.0 deterministic score. Included in Markdown &amp; CSV exports.
+              Manual observations override auto proxies without changing the engine&apos;s v1.0.0 deterministic score. Included in CSV exports.
             </p>
           </div>
           {readOnly && (

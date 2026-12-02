@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "rm -rf .tmp-tests && ./node_modules/.bin/tsc -p tsconfig.test.json && node --test --require ./tests/register-alias.cjs .tmp-tests/tests/*.test.js && rm -rf .tmp-tests",
+    "test": "rm -rf .tmp-tests && ./node_modules/.bin/tsc -p tsconfig.test.json && WORKSPACE_AUTH_SECRET=test-only-signing-secret-not-for-prod node --test --require ./tests/register-alias.cjs .tmp-tests/tests/*.test.js && rm -rf .tmp-tests",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "analytics:scan": "node scripts/scan-analytics.mjs",
@@ -15,12 +15,14 @@
   "dependencies": {
     "@google/genai": "latest",
     "@opennextjs/cloudflare": "latest",
+    "@radix-ui/react-select": "^2.4.1",
+    "clsx": "^2.1.1",
     "drizzle-orm": "latest",
     "lucide-react": "latest",
     "next": "^15.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "stripe": "latest",
+    "tailwind-merge": "^3.7.3",
     "zod": "latest"
   },
   "devDependencies": {

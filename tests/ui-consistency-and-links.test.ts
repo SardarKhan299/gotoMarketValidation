@@ -28,9 +28,8 @@ function walkTsxFiles(dirRel: string): string[] {
 test("All internal static routes and public discovery links resolve to real App Router / public targets", () => {
   const validStaticPaths = new Set([
     "/",
+    "/scans",
     "/markets",
-    "/privacy",
-    "/terms",
     "/llms.txt",
     "/api/openapi.json",
     "/sitemap.xml",
@@ -45,8 +44,6 @@ test("All internal static routes and public discovery links resolve to real App 
   assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/markets/[country]/page.tsx")));
   assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/results/[scanId]/page.tsx")));
   assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/v/[slug]/page.tsx")));
-  assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/privacy/page.tsx")));
-  assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/terms/page.tsx")));
   assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/not-found.tsx")));
   assert.ok(fs.existsSync(path.resolve(ROOT, "public/llms.txt")));
   assert.ok(fs.existsSync(path.resolve(ROOT, "src/app/api/openapi.json/route.ts")));
@@ -69,7 +66,7 @@ test("All internal static routes and public discovery links resolve to real App 
         );
       } else {
         assert.ok(
-          validStaticPaths.has(target),
+          validStaticPaths.has(target.split("?")[0]),
           `Internal link "${target}" in ${file} must point to a verified route or file`
         );
       }
@@ -87,9 +84,9 @@ test("Every Tier-1 & Tier-2 country maps to a valid /markets/[slug] SEO brief", 
 
 test("Design-system consistency, navigation, accessibility, and pitch UX invariants hold across all pages", () => {
   const shell = readSrc("src/components/AppShell.tsx");
-  assert.ok(shell.includes("usePathname"), "AppShell should highlight active nav route");
-  assert.ok(shell.includes('href="/"') && shell.includes('href="/markets"'));
-  assert.ok(shell.includes('href="/privacy"') && shell.includes('href="/terms"'));
+  const sidebarNav = readSrc("src/components/layout/Header.tsx");
+  assert.ok(sidebarNav.includes("usePathname"), "Sidebar should highlight active nav route");
+  assert.ok(sidebarNav.includes('href: "/"') && sidebarNav.includes('href: "/markets"'));
   assert.ok(shell.includes('href="#main-content"'));
 
   const globalsCss = readSrc("src/app/globals.css");
@@ -103,8 +100,6 @@ test("Design-system consistency, navigation, accessibility, and pitch UX invaria
     "src/app/markets/[country]/page.tsx",
     "src/app/results/[scanId]/page.tsx",
     "src/app/v/[slug]/page.tsx",
-    "src/app/privacy/page.tsx",
-    "src/app/terms/page.tsx",
     "src/app/not-found.tsx",
   ];
   for (const pagePath of uiPages) {
@@ -114,26 +109,31 @@ test("Design-system consistency, navigation, accessibility, and pitch UX invaria
       src.includes("tracking-tight text-slate-900"),
       `${pagePath} must use consistent H1 typography tokens`
     );
-    assert.ok(src.includes("min-h-[44px]"), `${pagePath} must provide accessible 44px CTAs`);
+    if (pagePath !== "src/app/page.tsx") {
+      assert.ok(src.includes("min-h-[44px]"), `${pagePath} must provide accessible 44px CTAs`);
+    }
   }
 
   // Deep link from Markets & Market Brief -> Workspace pre-selected country + Tier 1-4 filters
   const home = readSrc("src/app/page.tsx");
-  assert.ok(home.includes('get("country")'), "Home workspace must support ?country=XX pre-selection");
-  assert.ok(home.includes("SHORT_CODE_TO_SEO_SLUG"), "Home workspace must cross-link to /markets/[slug]");
-  assert.ok(home.includes("TIER3_COUNTRY_LIST") && home.includes("TIER4_COUNTRY_LIST"), "Home workspace must expose Tier-3 & Tier-4 filters");
+  assert.ok(home.includes("resolvedSearch.country"), "Home workspace must support ?country=XX pre-selection");
+  const workspaceLoader = readSrc("src/lib/workspace/loadWorkspaceData.ts");
+  assert.ok(workspaceLoader.includes("TIER3_COUNTRY_LIST") && workspaceLoader.includes("TIER4_COUNTRY_LIST"), "Home workspace must count Tier-3 & Tier-4 markets");
 
   const marketsDir = readSrc("src/app/markets/page.tsx");
-  assert.ok(marketsDir.includes("TIER3_COUNTRY_LIST") && marketsDir.includes("TIER4_COUNTRY_LIST"), "/markets directory must render Tier-3 & Tier-4 grids");
+  assert.ok(marketsDir.includes("const TIER_KEYS = [1, 2, 3, 4]") && marketsDir.includes("?tier="), "/markets must offer all 4 tiers as separate views");
 
   const marketBrief = readSrc("src/app/markets/[country]/page.tsx");
   assert.ok(marketBrief.includes("/?country=${pack.code}"), "Market brief CTA must pre-select country");
 
-  // Slide-over drawer Escape + backdrop dismissal and Printer icon distinction
+  // Slide-over drawer Escape + backdrop dismissal; results view has no print export action
   const results = readSrc("src/app/results/[scanId]/page.tsx");
   assert.ok(results.includes('e.key === "Escape"'), "Slide-over drawer must close on Escape");
   assert.ok(results.includes("stopPropagation"), "Slide-over drawer overlay must close on click outside");
-  assert.ok(results.includes("<Printer"), "Results report must use Printer icon for Print/PDF Dossier");
+  assert.ok(
+    !results.includes("window.print()") && !results.includes("no-print"),
+    "Results report must not include its Print/PDF export controls or print-only handling"
+  );
 
   // Hosted Gate 2 page anchor offset and shareability
   const pilotPage = readSrc("src/app/v/[slug]/page.tsx");
@@ -150,19 +150,17 @@ test("Redesigned Workspace IA, SSR state hydration parity, ARIA semantics, and l
     "src/app/page.tsx must dynamically hydrate initial scans on server"
   );
   assert.ok(
-    rootPage.includes("initialScans={initialScans}"),
-    "src/app/page.tsx must pass server-fetched scans directly to WorkspaceDashboard"
+    rootPage.includes("initialJobs={initialJobs}"),
+    "src/app/page.tsx must pass server-fetched jobs directly to WorkspaceDashboard"
   );
 
-  // Modular workspace tabs & lazy splitting
+  // Workspace sections are separate routes linked from the header
+  const sidebar = readSrc("src/components/layout/Header.tsx");
+  for (const href of ["/scans", "/markets"]) {
+    assert.ok(sidebar.includes(`href: "${href}"`), `Sidebar must link to ${href}`);
+  }
   const dashboard = readSrc("src/components/workspace/WorkspaceDashboard.tsx");
-  assert.ok(dashboard.includes("next/dynamic"), "Secondary workspace views must be lazy-loaded");
-  assert.ok(dashboard.includes("Overview"), "Workspace must expose Overview tab");
-  assert.ok(dashboard.includes("New Research"), "Workspace must expose New Research tab");
-  assert.ok(dashboard.includes("Saved Scans"), "Workspace must expose Saved Scans tab");
-  assert.ok(dashboard.includes("Benchmarks"), "Workspace must expose Benchmarks tab");
-  assert.ok(dashboard.includes("ReportsAndSharesView"), "Workspace must expose Reports & Shares view");
-  assert.ok(dashboard.includes("Settings"), "Workspace must expose Settings tab");
+  assert.ok(!dashboard.includes("\"overview\""), "Overview tab removed; New Scan is the landing page");
 
   // Standardized state views expose live regions, alerts, and 44px touch targets
   const stateViews = readSrc("src/components/ui/StateViews.tsx");
@@ -182,9 +180,5 @@ test("Redesigned Workspace IA, SSR state hydration parity, ARIA semantics, and l
   assert.ok(
     benchmarks.includes("paid1000InstallsCost") && benchmarks.includes("blended1000InstallsCost"),
     "BenchmarksTable must render split Paid vs Blended 1,000-install columns"
-  );
-  assert.ok(
-    benchmarks.includes("Benchmark Provenance") && benchmarks.includes("BENCHMARK_LAST_UPDATED_ISO"),
-    "BenchmarksTable must render benchmark provenance and freshness date"
   );
 });

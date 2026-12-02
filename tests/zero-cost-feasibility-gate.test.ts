@@ -349,7 +349,7 @@ test("Feasibility API enforces workspace RBAC, persists manual verification, and
     );
     assert.equal(sharedGet.status, 200);
 
-    // 5. Verify new PDF playbook helpers: Web intent phrases, Similarweb <40% bounce, iOS CPI = Bid*2, Android ASO + alphabet soup, clientIosApps fallback, and Markdown/CSV export parity
+    // 5. Verify new PDF playbook helpers: Web intent phrases, Similarweb <40% bounce, iOS CPI = Bid*2, Android ASO + alphabet soup, and clientIosApps fallback
     const intentPhrases = buildWebIntentPhrases("freelance invoice", "NL");
     assert.deepEqual(
       intentPhrases.map((p) => p.phrase),
@@ -418,19 +418,7 @@ test("Feasibility API enforces workspace RBAC, persists manual verification, and
     assert.equal(iosJson.feasibility.gate.passCount, 4);
     assert.match(iosJson.feasibility.gate.checks[0].evidence, /Estimated CPI: \$2\.50/);
 
-    // Verify Markdown & CSV exports include the persisted Zero-Cost 3-of-4 Gate section
-    const mdExportRes = await getScanByIdRoute(
-      new Request(`http://localhost/api/scans/${scan.scanId}?format=markdown`, {
-        headers: { cookie: ownerCookie },
-      }),
-      { params: Promise.resolve({ scanId: scan.scanId }) }
-    );
-    assert.equal(mdExportRes.status, 200);
-    const mdText = await mdExportRes.text();
-    assert.match(mdText, /Zero-Cost 3-of-4 Product Feasibility Gate Calibration/);
-    assert.match(mdText, /Estimated iOS CPI \(Bid × 2\): \$2\.50/);
-    assert.match(mdText, /PDF export crash/);
-
+    // Verify the CSV export includes the persisted Zero-Cost 3-of-4 Gate section
     const csvExportRes = await getScanByIdRoute(
       new Request(`http://localhost/api/scans/${scan.scanId}?format=csv`, {
         headers: { cookie: ownerCookie },

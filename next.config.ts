@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Security-Policy",
-            value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com",
+            value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
           },
         ],
       },

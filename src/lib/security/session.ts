@@ -20,8 +20,6 @@ export interface WorkspaceSession {
 export const SESSION_COOKIE_NAME = "gtm_ws_session";
 export const DEFAULT_WORKSPACE_ID = "ws_default";
 
-const DEV_FALLBACK_SIGNING_KEY = "gtm-validation-engine-local-hmac-v1-do-not-expose";
-
 async function resolveSigningSecret(): Promise<string> {
   if (process.env.WORKSPACE_AUTH_SECRET && process.env.WORKSPACE_AUTH_SECRET.length >= 16) {
     return process.env.WORKSPACE_AUTH_SECRET;
@@ -32,9 +30,11 @@ async function resolveSigningSecret(): Promise<string> {
       return env.WORKSPACE_AUTH_SECRET;
     }
   } catch {
-    // Fallback below
+    // Cloudflare context unavailable (plain Node dev) — process.env already checked
   }
-  return DEV_FALLBACK_SIGNING_KEY;
+  throw new Error(
+    "WORKSPACE_AUTH_SECRET is not set (min 16 chars). Add it to .env / .dev.vars, or `wrangler secret put WORKSPACE_AUTH_SECRET` in production."
+  );
 }
 
 function toBase64Url(bytes: Uint8Array): string {

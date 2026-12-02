@@ -17,7 +17,6 @@ import {
   deriveSeedKeyword,
   evaluateZeroCostGate,
   formatFeasibilityCsvSection,
-  formatFeasibilityMarkdownSection,
   isGatePlatform,
   type EngineVerdict,
   type FeasibilityAutoSignals,
@@ -26,7 +25,6 @@ import {
 } from "@/lib/feasibility/zeroCostGate";
 import {
   buildCsvAuditExport,
-  buildMarkdownAuditExport,
   buildTransparencyAuditReport,
 } from "@/lib/engine/auditReportBuilder";
 import { buildDynamicCandidateFromCluster } from "@/lib/engine/evaluateBatch";
@@ -187,6 +185,10 @@ export async function GET(
       );
     }
 
+    if (format && format !== "json" && format !== "csv") {
+      return NextResponse.json({ error: "Unsupported report format" }, { status: 400 });
+    }
+
     const [items, queries, rawCandidates] = await Promise.all([
       db
         .select()
@@ -281,50 +283,6 @@ export async function GET(
       top5Candidates: candidates,
       competitorAudits: audits,
     });
-
-    if (format === "markdown") {
-      const md =
-        buildMarkdownAuditExport({
-          scan,
-          top5Candidates: candidates,
-          report,
-        }) + formatFeasibilityMarkdownSection(feasibilityExportEntries);
-
-      await logSecurityAuditEvent(db, {
-        workspaceId: scan.workspaceId,
-        actorRole: access.effectiveRole,
-        action: "report_exported_markdown",
-        targetId: scanId,
-        metadata: { viaShare: Boolean(access.viaShare) },
-      });
-
-      try {
-        const env = (await getCloudflareEnv()) as unknown as {
-          EXPORTS_BUCKET?: {
-            put: (
-              key: string,
-              val: string,
-              opts?: { httpMetadata?: { contentType?: string } }
-            ) => Promise<unknown>;
-          };
-        };
-        if (env.EXPORTS_BUCKET) {
-          await env.EXPORTS_BUCKET.put(`reports/${scanId}.md`, md, {
-            httpMetadata: { contentType: "text/markdown; charset=utf-8" },
-          });
-        }
-      } catch {
-        // Non-fatal if R2 bucket is unbound
-      }
-
-      return new NextResponse(md, {
-        headers: {
-          "Content-Type": "text/markdown; charset=utf-8",
-          "Content-Disposition": `attachment; filename="gtm-audit-${scan.countryCode.toLowerCase()}-${scanId}.md"`,
-          "Cache-Control": "private, no-store",
-        },
-      });
-    }
 
     if (format === "csv") {
       const csv =

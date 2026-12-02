@@ -919,177 +919,6 @@ export function buildTransparencyAuditReport(input: {
 }
 
 /**
- * Generates a complete downloadable Markdown audit report ending with the 5-part Transparency Summary
- * plus Cost Per Market, Keyword Ranking Costs, and Marketing Cost breakdowns.
- */
-export function buildMarkdownAuditExport(input: {
-  scan: ScanRow;
-  top5Candidates: Top5CandidateRow[];
-  report: TransparencyAuditReport;
-}): string {
-  const lines: string[] = [];
-  const mkt = input.report.marketCostBenchmark;
-
-  const meta = input.report.reportMetadata;
-  lines.push(
-    `# Country-First GTM Validation & Market Intelligence Report — ${input.scan.countryName} (${input.scan.countryCode})`
-  );
-  lines.push(`- **Scan ID:** \`${input.scan.id}\``);
-  lines.push(`- **Report Version:** \`v${meta.reportVersion}\` · **Scoring Methodology:** \`v${meta.scoringMethodologyVersion}\``);
-  lines.push(`- **Research Date:** ${meta.researchDate} (${meta.dataFreshnessLabel})`);
-  lines.push(`- **Benchmark Classification:** ${meta.benchmarkClassificationLabel} (Updated ${mkt.provenance?.lastUpdated ?? "2026-11-01"})`);
-  lines.push(`- **Total Verified Problems Collected:** ${input.report.part1Breakdown.totalItems}`);
-  lines.push(`- **Assumptions:** ${meta.assumptions.join(" ")}`);
-  lines.push(`- **Limitations:** ${meta.limitations.join(" ")}`);
-  lines.push("");
-
-  if (input.report.step1Foundation) {
-    lines.push(`## 1. ${input.report.step1Foundation.title}`);
-    lines.push(`### Primary ${input.scan.countryName} Data Portals (Discovered Dynamically)`);
-    for (const grp of input.report.step1Foundation.portalGroups) {
-      lines.push(`- **${grp.title}** (${grp.evidenceClassFocus}):`);
-      for (const p of grp.portals) {
-        lines.push(`  - [${p.domainHost}](${p.url}) (${p.evidenceCount} live hits) — ${p.sampleHeadline}`);
-      }
-    }
-    lines.push("");
-    lines.push(`### Macro Context Tracked (${input.scan.countryName})`);
-    for (const mh of input.report.step1Foundation.macroHorizons) {
-      lines.push(`- **${mh.timeframeLabel} (${mh.focusTitle}):**`);
-      if (mh.signals.length === 0) {
-        lines.push(`  - No live signals captured in this specific window.`);
-      } else {
-        for (const sig of mh.signals) {
-          lines.push(`  - \`${sig.evidenceCode}\` [${sig.domainHost}](${sig.sourceUrl}): ${sig.headline}`);
-        }
-      }
-    }
-    lines.push("");
-    lines.push(`### Websites Searched For (${input.report.step1Foundation.websitesSearched.length} Live Search Portals)`);
-    for (const ws of input.report.step1Foundation.websitesSearched) {
-      lines.push(
-        `- **${ws.targetDomain}** (${ws.queriesExecuted} queries -> ${ws.totalResults} hits, Classes ${ws.classes.join(", ")}) — Sample: ${ws.sampleEndpoints[0] ?? ""}`
-      );
-    }
-    lines.push("");
-    lines.push(`### Websites Reached That Contained Data (${input.report.part4DiscoveryWebsites.length} Unique Domains)`);
-    for (const wr of input.report.part4DiscoveryWebsites) {
-      lines.push(
-        `- **${wr.domainHost}** (https://${wr.domainHost} — ${wr.itemCount} items, Classes ${wr.classes.join(", ")}) — Data URL: ${wr.sampleUrls[0] ?? ""}`
-      );
-    }
-    lines.push("");
-  }
-
-  lines.push(`## Cost Per Market Benchmark — ${mkt.countryName} (${mkt.countryCode})`);
-  lines.push(`- **Average Search Ads CPC:** ${mkt.avgSearchCpc}`);
-  lines.push(`- **Average B2B Social CPM:** ${mkt.avgB2bSocialCpm}`);
-  lines.push(`- **Average App Store / Play CPA:** ${mkt.avgAppStoreCpa}`);
-  lines.push(`- **Localization & Compliance Setup Cost:** ${mkt.localizationAndComplianceSetupCost}`);
-  lines.push(`- **Gate 2 Paid Validation Sprint Budget:** ${mkt.minGate2ValidationSprintCost}`);
-  lines.push(`- **Recommended Monthly GTM Launch Budget:** ${mkt.recommendedMonthlyLaunchBudget}`);
-  lines.push(`- **Market Competitiveness Index:** ${mkt.marketCompetitivenessIndex}`);
-  lines.push("");
-
-  lines.push(`## Top 5 Ranked Product Opportunities (Deterministic 0–100 Kill-Switch Engine)`);
-  for (const c of input.top5Candidates) {
-    const econ = input.report.top5MarketingEconomics[c.id];
-    lines.push(
-      `### #${c.rank}: ${c.problemTitle} — **${c.finalScore}/100 (${c.verdict})**`
-    );
-    lines.push(
-      `- **Sub-Scores:** Pain ${c.painScore}/5 (x5) | WTP ${c.wtpScore}/5 (x4) | Freq ${c.frequencyScore}/5 (x3) | Whitespace ${c.whitespaceScore}/5 (x3) | Organic ${c.organicScore}/5 (x3) | Urgency ${c.urgencyScore}/5 (x2)`
-    );
-    lines.push(`- **Persona & Screener Rule:** ${c.persona}`);
-    lines.push(`- **Problem Scenario:** ${c.problemScenario}`);
-    lines.push(`- **Current Alternatives:** ${c.currentAlternatives}`);
-    lines.push(`- **Anti-Feature Value Proposition:** ${c.valueProposition}`);
-    if (econ) {
-      lines.push(
-        `- **Marketing Cost & Unit Economics:** Target ARPU ${econ.targetMonthlyArpu} | 24-Mo LTV ${econ.estimated24MonthLtv} | Paid CAC ${econ.paidSearchCac} | Organic CAC ${econ.organicCommunityCac} | Blended CAC ${econ.blendedCac} | **LTV:CAC ${econ.ltvToCacRatio}:1** | Monthly SEO Cost ${econ.totalKeywordSeoMonthlyCost} | Monthly Marketing Budget ${econ.recommendedMonthlyMarketingBudget}`
-      );
-      if (econ.mobileAppInstallEconomics) {
-        const mob = econ.mobileAppInstallEconomics;
-        lines.push(
-          `- **Mobile App Install Costs (iOS & Android):** iOS CPI ${mob.iosCpi} (${mob.iosCostPerTap}) | Android CPI ${mob.androidCpi} (${mob.androidCostPerClick}) | Blended CPI ${mob.blendedAsoPlusPaidCpi} | Cost/Paid Mobile User ${mob.costPerPaidMobileSubscriber} | 1,000 Paid Installs: ${mob.budgetFor1000PaidInstalls} | 1,000 Blended Installs: ${mob.budgetFor1000BlendedInstalls}`
-        );
-        lines.push(`- **Mobile ASO Playbook:** ${mob.asoTitleAndSubtitleKeywords} — ${mob.asoRankingPlaybook}`);
-      }
-      lines.push(`- **SEO Keywords, How-To-Rank Strategy & Costs:**`);
-      for (const kw of econ.keywords) {
-        lines.push(
-          `  * \`${kw.keyword}\` (${kw.intentType}) — Vol: ${kw.monthlySearchVolume}/mo | KD: ${kw.seoDifficulty}/100 (${kw.estimatedTimeToTop3}) | Google CPC: ${kw.googleAdsCpc} | App Store CPC: ${kw.appStoreSearchCpc} | Monthly SEO Cost: ${kw.monthlySeoRankingCost} | Total Top-3 Cost: ${kw.totalCostToReachTop3} | 200-Click Validation Cost: ${kw.paid200ClickValidationCost}`
-        );
-        lines.push(
-          `    - *How to Rank:* ${kw.howToRankPlaybook} (*Backlinks Needed:* ${kw.requiredBacklinksAndAuthority})`
-        );
-      }
-    }
-    lines.push("");
-  }
-
-  lines.push(`---`);
-  lines.push(`## Mandatory End-of-Report Transparency & Audit Summary`);
-  lines.push(`### 1. Platforms & Data Breakdown`);
-  for (const row of input.report.part1Breakdown.byClass) {
-    lines.push(`- **${row.label}:** ${row.count} items (${row.percentage}%)`);
-  }
-  for (const p of input.report.part1Breakdown.byPlatform) {
-    lines.push(`- **Platform ${p.platform}:** ${p.count} items (${p.percentage}%)`);
-  }
-  lines.push("");
-
-  lines.push(`### Master Execution & Self-Evaluation KPI Summary`);
-  lines.push(`| Phase | Key Metric | Target Threshold | Observed | Status |`);
-  lines.push(`| --- | --- | --- | --- | --- |`);
-  for (const kpi of input.report.masterKpiTable) {
-    const status = kpi.passed === true ? "PASS" : kpi.passed === false ? "REVIEW" : "IN PROGRESS";
-    lines.push(`| ${kpi.phase} | ${kpi.metric} | ${kpi.threshold} | ${kpi.observedValue} | ${status} |`);
-  }
-  lines.push("");
-
-  lines.push(`### 2. Searchable 150–200 Problem Register`);
-  lines.push(`| Code | Category | Platform | Class | English Summary | Source URL |`);
-  lines.push(`| --- | --- | --- | --- | --- | --- |`);
-  for (const item of input.report.part2ProblemRegister) {
-    const safeSummary = item.englishSummary.replace(/\|/g, "/").replace(/\n/g, " ");
-    lines.push(
-      `| ${item.evidenceCode} | ${item.categoryLabel} | ${item.platform} | Class ${item.evidenceClass} | ${safeSummary} | ${item.sourceUrl} |`
-    );
-  }
-  lines.push("");
-
-  lines.push(`### 3. Exact Searches & Endpoints Executed`);
-  for (const q of input.report.part3ExecutedQueries) {
-    lines.push(
-      `- \`[Class ${q.evidenceClass} • ${q.platform}]\` \`${q.queryOrEndpoint}\` -> **${q.resultsCount} results** (${q.executedAt})`
-    );
-  }
-  lines.push("");
-
-  lines.push(`### 4. All Problem Discovery Websites Used`);
-  for (const site of input.report.part4DiscoveryWebsites) {
-    lines.push(
-      `- **${site.domainHost}** (${site.itemCount} items, Classes: ${site.classes.join(", ")}) — Sample: ${site.sampleUrls[0] ?? ""}`
-    );
-  }
-  lines.push("");
-
-  lines.push(`### 5. Competitive Analysis & Competitor URLs Used`);
-  lines.push(
-    `| Rank | Incumbent | Platform | Pricing | Verified 1–3★ Weakness | Direct URL | Review Source URL |`
-  );
-  lines.push(`| --- | --- | --- | --- | --- | --- | --- |`);
-  for (const comp of input.report.part5CompetitiveIntelligence) {
-    lines.push(
-      `| #${comp.candidateRank} | ${comp.incumbentName} | ${comp.platform} | ${comp.pricingModel} | ${comp.verifiedWeakness.replace(/\|/g, "/")} | ${comp.competitorUrl} | ${comp.reviewSourceUrl} |`
-    );
-  }
-
-  return lines.join("\n");
-}
-
-/**
  * Generates a downloadable CSV export of the 150-200 Problem Register.
  */
 export function buildCsvAuditExport(report: TransparencyAuditReport): string {
@@ -1098,20 +927,15 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
     [
       "Evidence Code",
       "Category",
-      "Concept ID",
       "Platform",
       "Class",
-      "Theme Slug",
       "Persona",
       "Impact / Workaround",
       "Business Idea",
       "Forcing Event",
       "Domain Host",
       "Source Title",
-      "Source Type",
-      "Verification Status",
       "Published Date",
-      "Retrieved At",
       "English Summary",
       "Native Excerpt",
       "Source URL",
@@ -1123,20 +947,15 @@ export function buildCsvAuditExport(report: TransparencyAuditReport): string {
       [
         escapeCsv(item.evidenceCode),
         escapeCsv(item.categoryLabel),
-        escapeCsv(item.conceptId),
         escapeCsv(item.platform),
         escapeCsv(item.evidenceClass),
-        escapeCsv(item.themeSlug ?? ""),
         escapeCsv(item.persona),
         escapeCsv(item.impactWorkaround),
         escapeCsv(item.businessIdea),
         escapeCsv(item.hasHardForcingEvent ? "YES" : "NO"),
         escapeCsv(item.domainHost),
         escapeCsv(item.sourceTitle),
-        escapeCsv(item.sourceType),
-        escapeCsv(item.verificationStatus),
         escapeCsv(item.publishedDate ?? ""),
-        escapeCsv(item.retrievedAt),
         escapeCsv(item.englishSummary),
         escapeCsv(item.nativeExcerpt),
         escapeCsv(item.sourceUrl),

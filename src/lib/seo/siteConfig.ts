@@ -19,47 +19,7 @@ export const CORE_SEO_KEYWORDS = [
   "b2b saas cac ltv unit economics calculator",
   "google ads cpc benchmark by country",
   "alex cowan venture design 4 pillars",
-  "landing page validation deposit checkout",
 ];
-
-export const HREFLANG_CODES = [
-  "en",
-  "nl",
-  "de",
-  "fr",
-  "es",
-  "it",
-  "pt",
-  "ja",
-  "ko",
-  "ar",
-  "pl",
-  "tr",
-  "id",
-  "hi",
-  "vi",
-  "th",
-  "ur",
-  "bn",
-  "tl",
-  "sw",
-  "fa",
-  "ne",
-  "am",
-  "ha",
-] as const;
-
-export function buildHreflangAlternates(path: string): Record<string, string> {
-  const siteUrl = getSiteUrl();
-  const cleanPath = path.startsWith("/") ? path : `/${path}`;
-  const map: Record<string, string> = {
-    "x-default": `${siteUrl}${cleanPath}`,
-  };
-  for (const code of HREFLANG_CODES) {
-    map[code] = `${siteUrl}${cleanPath}?lang=${code}`;
-  }
-  return map;
-}
 
 export interface CountrySeoProfile {
   code: string;

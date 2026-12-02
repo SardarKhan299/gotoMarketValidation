@@ -155,7 +155,6 @@ function main() {
   let totalPageViews = 0;
   let totalTimeSpentSeconds = 0;
   let totalWaitlistSignups = 0;
-  let totalStripeDeposits = 0;
 
   const adMap = new Map();
   const timeMap = new Map();
@@ -179,7 +178,6 @@ function main() {
     totalRawEvents += count;
     if (ev.event_type === "page_view") totalPageViews += count;
     if (ev.event_type === "waitlist_signup") totalWaitlistSignups += count;
-    if (ev.event_type === "stripe_deposit") totalStripeDeposits += count;
     totalTimeSpentSeconds += secs;
 
     const adKey = `${ev.utm_source}::${ev.utm_medium}::${ev.utm_campaign}`;
@@ -191,14 +189,12 @@ function main() {
       pageViews: 0,
       scansRun: 0,
       signups: 0,
-      deposits: 0,
       totalSeconds: 0,
     };
     adEntry.sessions.add(ev.session_id);
     if (ev.event_type === "page_view") adEntry.pageViews += count;
     if (ev.event_type === "scan_run") adEntry.scansRun += count;
     if (ev.event_type === "waitlist_signup") adEntry.signups += count;
-    if (ev.event_type === "stripe_deposit") adEntry.deposits += count;
     adEntry.totalSeconds += secs;
     adMap.set(adKey, adEntry);
 
@@ -223,12 +219,10 @@ function main() {
       views: 0,
       totalSeconds: 0,
       signups: 0,
-      deposits: 0,
     };
     cEntry.sessions.add(ev.session_id);
     if (ev.event_type === "page_view") cEntry.views += count;
     if (ev.event_type === "waitlist_signup") cEntry.signups += count;
-    if (ev.event_type === "stripe_deposit") cEntry.deposits += count;
     cEntry.totalSeconds += secs;
     countryMap.set(countryCode, cEntry);
 
@@ -265,7 +259,7 @@ function main() {
       const conversionRatePct =
         visitors > 0
           ? Number(
-              (((entry.signups + entry.deposits) / visitors) * 100).toFixed(1)
+              ((entry.signups / visitors) * 100).toFixed(1)
             )
           : 0;
       const avgTimeSeconds =
@@ -278,7 +272,6 @@ function main() {
         pageViews: entry.pageViews,
         scansRun: entry.scansRun,
         signups: entry.signups,
-        deposits: entry.deposits,
         conversionRatePct,
         avgTimeSeconds,
       };
@@ -308,7 +301,6 @@ function main() {
         users,
         views: entry.views,
         signups: entry.signups,
-        deposits: entry.deposits,
         totalSeconds: entry.totalSeconds,
         avgSecondsPerUser:
           users > 0 ? Math.round(entry.totalSeconds / users) : 0,
@@ -354,7 +346,6 @@ function main() {
       totalScansExecuted: scans.length,
       totalValidationPages: validationPages.length,
       totalWaitlistSignups,
-      totalStripeDeposits,
     },
     adPerformance,
     countryBreakdown,
@@ -384,7 +375,6 @@ function main() {
   console.log(`   - Total Dwell Time         : ${report.summary.totalTimeSpentSeconds}s`);
   console.log(`   - Avg Session Duration     : ${report.summary.avgSessionDurationSeconds}s`);
   console.log(`   - Waitlist Signups (events): ${report.summary.totalWaitlistSignups}`);
-  console.log(`   - Stripe Deposits (events) : ${report.summary.totalStripeDeposits}`);
   console.log("");
   console.log("2. AD CAMPAIGN PERFORMANCE (UTM ATTRIBUTION)");
   if (adPerformance.length === 0) {

@@ -18,7 +18,6 @@ const TrackEventSchema = z.object({
     "tab_switch",
     "scan_run",
     "waitlist_signup",
-    "stripe_deposit",
   ]),
   durationSeconds: z.number().int().min(0).max(3600).default(0),
   countryCode: z.string().min(2).max(10).optional(),
@@ -235,7 +234,6 @@ export async function GET(request: Request) {
     let totalPageViews = 0;
     let totalDurationSeconds = 0;
     let totalSignups = 0;
-    let totalDeposits = 0;
 
     const adMap = new Map<
       string,
@@ -247,7 +245,6 @@ export async function GET(request: Request) {
         pageViews: number;
         totalSeconds: number;
         signups: number;
-        deposits: number;
         scansRun: number;
       }
     >();
@@ -271,7 +268,6 @@ export async function GET(request: Request) {
         views: number;
         totalSeconds: number;
         signups: number;
-        deposits: number;
       }
     >();
 
@@ -310,7 +306,6 @@ export async function GET(request: Request) {
       totalRawEvents += count;
       if (ev.eventType === "page_view") totalPageViews += count;
       if (ev.eventType === "waitlist_signup") totalSignups += count;
-      if (ev.eventType === "stripe_deposit") totalDeposits += count;
       totalDurationSeconds += secs;
 
       // Ad attribution bucket
@@ -323,13 +318,11 @@ export async function GET(request: Request) {
         pageViews: 0,
         totalSeconds: 0,
         signups: 0,
-        deposits: 0,
         scansRun: 0,
       };
       adEntry.sessions.add(ev.sessionId);
       if (ev.eventType === "page_view") adEntry.pageViews += count;
       if (ev.eventType === "waitlist_signup") adEntry.signups += count;
-      if (ev.eventType === "stripe_deposit") adEntry.deposits += count;
       if (ev.eventType === "scan_run") adEntry.scansRun += count;
       adEntry.totalSeconds += secs;
       adMap.set(adKey, adEntry);
@@ -357,12 +350,10 @@ export async function GET(request: Request) {
         views: 0,
         totalSeconds: 0,
         signups: 0,
-        deposits: 0,
       };
       countryEntry.sessions.add(ev.sessionId);
       if (ev.eventType === "page_view") countryEntry.views += count;
       if (ev.eventType === "waitlist_signup") countryEntry.signups += count;
-      if (ev.eventType === "stripe_deposit") countryEntry.deposits += count;
       countryEntry.totalSeconds += secs;
       countryMap.set(countryCode, countryEntry);
 
@@ -393,7 +384,7 @@ export async function GET(request: Request) {
       .map((a) => {
         const visitors = a.sessions.size;
         const conversionRate =
-          visitors > 0 ? Number((((a.signups + a.deposits) / visitors) * 100).toFixed(1)) : 0;
+          visitors > 0 ? Number(((a.signups / visitors) * 100).toFixed(1)) : 0;
         const avgTimeSeconds = visitors > 0 ? Math.round(a.totalSeconds / visitors) : 0;
         return {
           utmSource: a.utmSource,
@@ -403,12 +394,11 @@ export async function GET(request: Request) {
           pageViews: a.pageViews,
           scansRun: a.scansRun,
           signups: a.signups,
-          deposits: a.deposits,
           conversionRate,
           avgTimeSeconds,
         };
       })
-      .sort((a, b) => b.deposits - a.deposits || b.signups - a.signups || b.visitors - a.visitors);
+      .sort((a, b) => b.signups - a.signups || b.visitors - a.visitors);
 
     const timeBreakdown = Array.from(timeMap.values())
       .map((loc) => {
@@ -434,7 +424,6 @@ export async function GET(request: Request) {
           totalSeconds: c.totalSeconds,
           avgSecondsPerUser: users > 0 ? Math.round(c.totalSeconds / users) : 0,
           signups: c.signups,
-          deposits: c.deposits,
         };
       })
       .sort((a, b) => b.users - a.users || b.totalSeconds - a.totalSeconds);
@@ -476,7 +465,6 @@ export async function GET(request: Request) {
         totalScansExecuted: Number(scanCountRow?.cnt ?? 0),
         totalValidationPages: allValPages.length,
         totalWaitlistSignups: totalSignups,
-        totalStripeDeposits: totalDeposits,
       },
       adPerformance,
       timeBreakdown,

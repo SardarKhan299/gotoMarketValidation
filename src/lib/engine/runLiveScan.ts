@@ -35,20 +35,17 @@ function chunkArray<T>(items: T[], size: number): T[][] {
 export async function resolveApiKeys(): Promise<{
   serperApiKey?: string;
   geminiApiKey?: string;
-  stripeSecretKey?: string;
 }> {
   let serperApiKey = process.env.SERPER_API_KEY;
   let geminiApiKey = process.env.GEMINI_API_KEY;
-  let stripeSecretKey = process.env.STRIPE_SECRET_KEY;
   try {
     const env = (await getCloudflareEnv()) as unknown as Record<string, unknown>;
     if (typeof env.SERPER_API_KEY === "string") serperApiKey = env.SERPER_API_KEY;
     if (typeof env.GEMINI_API_KEY === "string") geminiApiKey = env.GEMINI_API_KEY;
-    if (typeof env.STRIPE_SECRET_KEY === "string") stripeSecretKey = env.STRIPE_SECRET_KEY;
   } catch {
     // Fallback to process.env
   }
-  return { serperApiKey, geminiApiKey, stripeSecretKey };
+  return { serperApiKey, geminiApiKey };
 }
 
 function classifyEvidenceSourceType(

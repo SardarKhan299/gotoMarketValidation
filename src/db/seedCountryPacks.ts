@@ -1236,16 +1236,12 @@ export const ALL_COUNTRY_LIST = Object.values(COUNTRY_PACK_SEEDS);
 export const ALL_COUNTRY_CODES = Object.keys(COUNTRY_PACK_SEEDS);
 
 export const TIER1_COUNTRY_LIST = ALL_COUNTRY_LIST.filter((c) => c.tier === 1);
-export const TIER1_COUNTRY_CODES = TIER1_COUNTRY_LIST.map((c) => c.code);
 
 export const TIER2_COUNTRY_LIST = ALL_COUNTRY_LIST.filter((c) => c.tier === 2);
-export const TIER2_COUNTRY_CODES = TIER2_COUNTRY_LIST.map((c) => c.code);
 
 export const TIER3_COUNTRY_LIST = ALL_COUNTRY_LIST.filter((c) => c.tier === 3);
-export const TIER3_COUNTRY_CODES = TIER3_COUNTRY_LIST.map((c) => c.code);
 
 export const TIER4_COUNTRY_LIST = ALL_COUNTRY_LIST.filter((c) => c.tier === 4);
-export const TIER4_COUNTRY_CODES = TIER4_COUNTRY_LIST.map((c) => c.code);
 
 /**
  * Dynamically builds or resolves a CountryPackSeed for ANY ISO country code,

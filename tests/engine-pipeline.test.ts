@@ -7,7 +7,6 @@ import {
 } from "@/lib/engine/evaluateBatch";
 import {
   buildCsvAuditExport,
-  buildMarkdownAuditExport,
   buildTransparencyAuditReport,
 } from "@/lib/engine/auditReportBuilder";
 import { buildPitchKitForCandidate } from "@/lib/engine/pitchKitGenerator";
@@ -297,14 +296,8 @@ test("buildTransparencyAuditReport builds Step 1 Foundation, Phase 1 Exit Gate &
   assert.equal(report.step1Foundation.websitesSearched.length, 2);
   assert.equal(report.part4DiscoveryWebsites.length, 4);
 
-  const md = buildMarkdownAuditExport({ scan, top5Candidates: [candidate], report });
-  assert.ok(md.includes("Websites Searched For"));
-  assert.ok(md.includes("Websites Reached That Contained Data"));
-  assert.ok(md.includes("Master Execution & Self-Evaluation KPI Summary"));
-  assert.ok(md.includes("₹"));
-
   const csv = buildCsvAuditExport(report);
-  assert.ok(csv.includes("Concept ID"));
+  assert.ok(!csv.includes("Concept ID"));
   assert.ok(csv.includes("Persona"));
   assert.ok(csv.includes("EVD-001"));
   assert.ok(csv.includes("EVD-060"));

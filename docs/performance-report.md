@@ -20,7 +20,7 @@ Measured directly from `next build` / `opennextjs-cloudflare build` output:
 | **Shared JS Baseline** | `102 kB` | — | **`103 kB`** | — | `+1 kB` |
 
 ### Key Bundle Optimizations Applied
-1. **Dynamic Code-Splitting (`next/dynamic`):** Deferred non-default workspace panels (`CountrySelector`, `MarketInspectorPanel`, `BenchmarksTable`, `ReportsAndSharesView`, `WorkspaceSettingsView`) out of the initial `/` bundle so the 50-country pack dictionary (`seedCountryPacks.ts`) and marketing economics table (`marketingEconomics.ts`) only load when the user enters **New Research**, **Benchmarks**, **Reports**, or **Settings**.
+1. **Dynamic Code-Splitting (`next/dynamic`):** Deferred non-default workspace panels (`CountrySelector`, `BenchmarksTable`, `ReportsAndSharesView`) out of the initial `/` bundle so the 50-country pack dictionary (`seedCountryPacks.ts`) and marketing economics table (`marketingEconomics.ts`) only load when the user enters **New Research**, **Benchmarks**, or **Reports**.
 2. **Pure Constant Extraction (`src/lib/capabilities/constants.ts`):** Decoupled `AppShell.tsx` from `seedCountryPacks.ts` so every static/SEO route (`/markets`, `/markets/[country]`, `/privacy`, `/terms`) dropped `16 kB` of unnecessary client JavaScript.
 
 ---

@@ -4,7 +4,6 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ALL_COUNTRY_LIST, COUNTRY_PACK_SEEDS } from "@/db/seedCountryPacks";
 import { getMarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import {
-  buildHreflangAlternates,
   COUNTRY_SEO_PROFILES,
   getSiteUrl,
   SHORT_CODE_TO_SEO_SLUG,
@@ -36,7 +35,6 @@ export async function generateMetadata({
     keywords: profile.keywords,
     alternates: {
       canonical: `${siteUrl}/markets/${profile.slug}`,
-      languages: buildHreflangAlternates(`/markets/${profile.slug}`),
     },
     openGraph: {
       title: profile.title,

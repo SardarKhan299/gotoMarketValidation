@@ -30,7 +30,34 @@ export default function OpenGraphImage() {
             fontWeight: 600,
           }}
         >
-          <span>GV</span>
+          <span
+            style={{
+              display: "flex",
+              width: "42px",
+              height: "42px",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "10px",
+              backgroundColor: "#000000",
+            }}
+          >
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="8.25" stroke="#ffffff" strokeWidth="1.6" />
+              <path
+                d="M4.5 12h10.1M12 3.75c2 2.15 3 4.9 3 8.25 0 2.8-.7 5.2-2.1 7.15M12 3.75c-2 2.15-3 4.9-3 8.25 0 1.4.16 2.7.48 3.9"
+                stroke="#ffffff"
+                strokeLinecap="round"
+                strokeWidth="1.35"
+              />
+              <path
+                d="m13 15.5 2.55-2.55 1.8 1.35 3.1-4.05m0 0h-2.8m2.8 0v2.8"
+                stroke="#ffffff"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.6"
+              />
+            </svg>
+          </span>
           <span>·</span>
           <span>GTM VALIDATION ENGINE</span>
         </div>

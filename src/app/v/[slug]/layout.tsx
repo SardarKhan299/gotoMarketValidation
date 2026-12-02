@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { top5Candidates, validationPages } from "@/db/schema";
-import { buildHreflangAlternates, getSiteUrl } from "@/lib/seo/siteConfig";
+import { getSiteUrl } from "@/lib/seo/siteConfig";
 import type { LandingPageCopy } from "@/lib/engine/pitchKitGenerator";
 
 export async function generateMetadata({
@@ -52,7 +52,6 @@ export async function generateMetadata({
         ],
         alternates: {
           canonical: `${siteUrl}/v/${slug}`,
-          languages: buildHreflangAlternates(`/v/${slug}`),
         },
         openGraph: {
           title,

@@ -114,7 +114,6 @@ CREATE TABLE IF NOT EXISTS validation_leads (
   email text NOT NULL,
   exposure_score integer DEFAULT 0 NOT NULL,
   deposit_cents integer DEFAULT 0 NOT NULL,
-  stripe_session_id text,
   payment_status text DEFAULT 'waitlist' NOT NULL,
   created_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
 );

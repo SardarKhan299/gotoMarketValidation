@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
 import {
-  buildHreflangAlternates,
   CORE_SEO_KEYWORDS,
   getSiteUrl,
 } from "@/lib/seo/siteConfig";
@@ -23,7 +22,6 @@ export const metadata: Metadata = {
   publisher: "GTM Validation Engine",
   alternates: {
     canonical: siteUrl,
-    languages: buildHreflangAlternates("/"),
   },
   openGraph: {
     type: "website",
@@ -145,7 +143,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased selection:bg-blue-700 selection:text-white">
+      <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900 antialiased selection:bg-blue-700 selection:text-white">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(ROOT_JSON_LD) }}
