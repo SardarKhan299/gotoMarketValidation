@@ -57,10 +57,7 @@ export function ValidationKitDrawer({
               <button
                 type="button"
                 aria-label="Close validation drawer"
-                onClick={() => {
-                  setDrawerCandidate(null);
-                  setActiveValidationPage(null);
-                }}
+                onClick={onClose}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
