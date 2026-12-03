@@ -37,6 +37,7 @@ test("All internal static routes and public discovery links resolve to real App 
     "/",
     "/scans",
     "/markets",
+    "/analytics",
     "/llms.txt",
     "/api/openapi.json",
     "/sitemap.xml",

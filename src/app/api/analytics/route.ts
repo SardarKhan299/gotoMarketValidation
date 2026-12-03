@@ -97,6 +97,27 @@ function parseTimestampMs(ts: string | null | undefined): number {
   return Date.parse(normalized);
 }
 
+function extractReferrerSource(rawReferrer: string | null | undefined): string {
+  if (!rawReferrer) return "Direct / Bookmark";
+  try {
+    const host = new URL(rawReferrer).hostname.replace(/^www\./, "").toLowerCase();
+    if (
+      !host ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.includes("gtm-validation-engine")
+    ) {
+      return "Direct / Bookmark";
+    }
+    if (host === "lnkd.in" || host.endsWith("linkedin.com")) return "linkedin.com";
+    if (host === "t.co" || host === "x.com" || host.endsWith("twitter.com")) return "x.com / twitter";
+    if (host.endsWith("google.com") || host.includes(".google.")) return "google.com";
+    return host;
+  } catch {
+    return "Direct / Bookmark";
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -290,6 +311,33 @@ export async function GET(request: Request) {
       }
     >();
 
+    const referrerMap = new Map<
+      string,
+      {
+        source: string;
+        sessions: Set<string>;
+        views: number;
+        totalSeconds: number;
+        scansRun: number;
+      }
+    >();
+
+    const sessionMap = new Map<
+      string,
+      {
+        sessionId: string;
+        countryCode: string;
+        deviceType: string;
+        sourceLabel: string;
+        routes: Set<string>;
+        sectionSeconds: Map<string, number>;
+        totalSeconds: number;
+        pageViews: number;
+        lastSeenMs: number;
+        lastSeenAt: string;
+      }
+    >();
+
     for (const ev of events) {
       const count = Math.max(1, Number(ev.eventCount ?? 1));
       const secs = Math.max(0, Number(ev.durationSeconds ?? 0));
@@ -378,6 +426,56 @@ export async function GET(request: Request) {
       langEntry.sessions.add(ev.sessionId);
       if (ev.eventType === "page_view") langEntry.views += count;
       langMap.set(uiLang, langEntry);
+
+      // Referrer / Traffic source bucket (combines UTM source if explicitly set, else clean referrer host)
+      const refSource =
+        ev.utmSource && ev.utmSource !== "direct"
+          ? `${ev.utmSource} (${ev.utmMedium || "campaign"})`
+          : extractReferrerSource(ev.referrer);
+      const refEntry = referrerMap.get(refSource) ?? {
+        source: refSource,
+        sessions: new Set<string>(),
+        views: 0,
+        totalSeconds: 0,
+        scansRun: 0,
+      };
+      refEntry.sessions.add(ev.sessionId);
+      if (ev.eventType === "page_view") refEntry.views += count;
+      if (ev.eventType === "scan_run") refEntry.scansRun += count;
+      refEntry.totalSeconds += secs;
+      referrerMap.set(refSource, refEntry);
+
+      // Anonymized recent session summary
+      const seenIso = ev.updatedAt || ev.createdAt;
+      const seenMs = Number.isNaN(lastMs) ? 0 : lastMs;
+      const sessEntry = sessionMap.get(ev.sessionId) ?? {
+        sessionId: ev.sessionId,
+        countryCode,
+        deviceType,
+        sourceLabel: refSource,
+        routes: new Set<string>(),
+        sectionSeconds: new Map<string, number>(),
+        totalSeconds: 0,
+        pageViews: 0,
+        lastSeenMs: seenMs,
+        lastSeenAt: seenIso,
+      };
+      if (sessEntry.countryCode === "UNKNOWN" && countryCode !== "UNKNOWN") {
+        sessEntry.countryCode = countryCode;
+      }
+      if (sessEntry.sourceLabel === "Direct / Bookmark" && refSource !== "Direct / Bookmark") {
+        sessEntry.sourceLabel = refSource;
+      }
+      sessEntry.routes.add(ev.route);
+      const locLabel = `${ev.route} · ${ev.section}`;
+      sessEntry.sectionSeconds.set(locLabel, (sessEntry.sectionSeconds.get(locLabel) ?? 0) + secs);
+      sessEntry.totalSeconds += secs;
+      if (ev.eventType === "page_view") sessEntry.pageViews += count;
+      if (seenMs > sessEntry.lastSeenMs) {
+        sessEntry.lastSeenMs = seenMs;
+        sessEntry.lastSeenAt = seenIso;
+      }
+      sessionMap.set(ev.sessionId, sessEntry);
     }
 
     const adPerformance = Array.from(adMap.values())
@@ -449,6 +547,45 @@ export async function GET(request: Request) {
       }))
       .sort((a, b) => b.users - a.users || b.views - a.views);
 
+    const referrerBreakdown = Array.from(referrerMap.values())
+      .map((r) => {
+        const users = r.sessions.size;
+        return {
+          source: r.source,
+          users,
+          views: r.views,
+          scansRun: r.scansRun,
+          totalSeconds: r.totalSeconds,
+          avgSecondsPerUser: users > 0 ? Math.round(r.totalSeconds / users) : 0,
+        };
+      })
+      .sort((a, b) => b.users - a.users || b.totalSeconds - a.totalSeconds);
+
+    const recentSessions = Array.from(sessionMap.values())
+      .sort((a, b) => b.lastSeenMs - a.lastSeenMs)
+      .slice(0, 20)
+      .map((s) => {
+        let topSection = Array.from(s.routes)[0] ?? "/";
+        let topSecTime = -1;
+        for (const [sec, t] of s.sectionSeconds.entries()) {
+          if (t > topSecTime) {
+            topSecTime = t;
+            topSection = sec;
+          }
+        }
+        return {
+          sessionTag: s.sessionId.slice(0, 14),
+          countryCode: s.countryCode,
+          deviceType: s.deviceType,
+          source: s.sourceLabel,
+          pagesVisited: s.routes.size,
+          pageViews: s.pageViews,
+          topSection,
+          totalSeconds: s.totalSeconds,
+          lastSeenAt: s.lastSeenAt,
+        };
+      });
+
     return NextResponse.json({
       summary: {
         range,
@@ -466,11 +603,13 @@ export async function GET(request: Request) {
         totalValidationPages: allValPages.length,
         totalWaitlistSignups: totalSignups,
       },
+      referrerBreakdown,
       adPerformance,
       timeBreakdown,
       countryBreakdown,
       deviceBreakdown,
       languageBreakdown,
+      recentSessions,
       validationPagesSnapshot: allValPages,
     }, {
       headers: { "Cache-Control": "private, no-store" },
