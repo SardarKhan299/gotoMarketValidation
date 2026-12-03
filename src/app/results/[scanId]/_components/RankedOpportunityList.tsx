@@ -49,7 +49,10 @@ export function RankedOpportunityList({
                         >
                           #{cand.rank}
                         </span>
-                        <OpportunityOpportunityVerdictBadge verdict={cand.verdict} score={cand.finalScore} />
+                        <OpportunityVerdictBadge
+                          verdict={cand.verdict}
+                          score={cand.finalScore}
+                        />
                       </div>
                       {econ && (
                         <span className="font-mono text-[11px] font-semibold text-slate-700">

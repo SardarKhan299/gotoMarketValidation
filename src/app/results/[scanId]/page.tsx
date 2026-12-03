@@ -12,9 +12,7 @@ import type {
   Top5CandidateRow,
   ValidationPageRow,
 } from "@/db/schema";
-import {
-  type FeasibilityCandidatePayload,
-} from "@/components/FeasibilityGatePanel";
+import type { FeasibilityCandidatePayload } from "@/components/FeasibilityGatePanel";
 import { ProblemRegister } from "@/components/workspace/problem-register/ProblemRegister";
 import { Step1FoundationTab } from "./_components/Step1FoundationTab";
 import { ReportOverview } from "./_components/ReportOverview";
@@ -32,9 +30,7 @@ import {
   ErrorState,
   PermissionDeniedState,
 } from "@/components/ui/StateViews";
-import {
-  Loader2,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export default function ScanResultsPage() {
   const params = useParams<{ scanId: string }>();
