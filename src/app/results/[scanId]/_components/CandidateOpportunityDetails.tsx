@@ -8,9 +8,14 @@ import type { CompetitorAuditRow, ExecutionTrackerRow, ScanRow, Top5CandidateRow
 import type { MarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import type { TransparencyAuditReport } from "@/lib/engine/auditReportBuilder";
 import type { WhyChooseBreakdown } from "@/lib/engine/evaluateBatch";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CandidateDetailTab, ScanReportResponse } from "./types";
 import { OpportunityVerdictBadge } from "./OpportunityVerdictBadge";
 import { CandidateDetailContent } from "./CandidateDetailContent";
+import { TONE_CLASSES, cleanTitle, verdictInfo } from "./reportCopy";
 
 export function CandidateOpportunityDetails({
   scan,
@@ -50,7 +55,7 @@ export function CandidateOpportunityDetails({
   return (
     <>
             {/* Right 8 Cols: Detail Workspace */}
-            <div className="lg:col-span-8">
+            <div>
               {(() => {
                 let platforms: string[] = [];
                 let killSwitches: string[] = [];
@@ -95,169 +100,86 @@ export function CandidateOpportunityDetails({
                 const candCategoryMap =
                   transparencyReport.top5CandidateCategories?.[activeCandidate.id];
 
+                const gate = feasibilityByCandidate[activeCandidate.id]?.gate;
+                const detailTabs: { id: CandidateDetailTab; label: string; tech: string }[] = [
+                  { id: "pillars", label: "Why this idea", tech: "Strategy & 4 pillars" },
+                  { id: "feasibility", label: gate ? `Quick check (${gate.passCount}/4)` : "Quick check", tech: "3-of-4 feasibility gate" },
+                  { id: "seo", label: `Google keywords (${econ?.keywords.length ?? 0})`, tech: "SEO keywords" },
+                  { id: "mobile_marketing", label: "Ad budget", tech: "Mobile CPI & budget" },
+                  { id: "competitors", label: `Competitors (${candidateAudits.length})`, tech: "Competitor audit" },
+                  { id: "phase6", label: "Launch plan", tech: "Phase 5–6: smoke test & MVP" },
+                ];
+                const info = verdictInfo(activeCandidate.verdict);
+
                 return (
-                  <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
-                    <div className="border-b border-slate-200 p-6">
+                  <Card className="gap-0 py-0">
+                    <div className="border-b border-slate-200 p-5">
                       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-white">
-                              Rank #{activeCandidate.rank}
-                            </span>
-                            <OpportunityVerdictBadge
-                              verdict={activeCandidate.verdict}
-                              score={activeCandidate.finalScore}
-                            />
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="font-semibold text-slate-500">Idea #{activeCandidate.rank}</span>
+                            <OpportunityVerdictBadge verdict={activeCandidate.verdict} score={activeCandidate.finalScore} />
                             {candCategoryMap && (
-                              <span
-                                className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${candCategoryMap.categoryBadgeClass}`}
-                              >
+                              <Badge variant="outline" className={`font-semibold ${candCategoryMap.categoryBadgeClass}`}>
                                 {candCategoryMap.categoryLabel}
-                              </span>
+                              </Badge>
                             )}
-                            {platforms.map((p) => (
-                              <span
-                                key={p}
-                                className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                              >
-                                {p}
-                              </span>
-                            ))}
                           </div>
-                          <h2 className="text-lg font-semibold text-slate-900">
-                            {activeCandidate.problemTitle}
+                          <h2 className="text-xl font-semibold leading-snug tracking-tight text-slate-900">
+                            {cleanTitle(activeCandidate.problemTitle)}
                           </h2>
+                          <p className={`text-sm font-medium ${TONE_CLASSES[info.tone].text}`}>{info.summary}</p>
+                          <p className="text-xs text-slate-500">Build for: {platforms.join(", ")}</p>
                         </div>
 
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {existingValPage && (
-                          <Link
-                            href={`/v/${existingValPage.slug}`}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                          >
-                            <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Pilot Page</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-                        )}
-                        <button
-                          type="button"
-                          disabled={generatingPitchId === activeCandidate.id}
-                          onClick={() => handleValidateAndPitch(activeCandidate)}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                        >
-                          {generatingPitchId === activeCandidate.id ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                              <span>Preparing...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Validate & Pitch</span>
-                            </>
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          {existingValPage && (
+                            <Button asChild variant="outline" className="min-h-[44px] gap-1.5 px-3.5 text-xs font-semibold">
+                              <Link href={`/v/${existingValPage.slug}`}>
+                                <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                                Test page
+                                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Link>
+                            </Button>
                           )}
-                        </button>
+                          <Button
+                            type="button"
+                            disabled={generatingPitchId === activeCandidate.id}
+                            onClick={() => handleValidateAndPitch(activeCandidate)}
+                            title="Creates a landing page and pitch to test real demand"
+                            className="min-h-[44px] gap-1.5 text-xs font-semibold"
+                          >
+                            {generatingPitchId === activeCandidate.id ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                Preparing...
+                              </>
+                            ) : (
+                              <>
+                                <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
+                                Test this idea
+                              </>
+                            )}
+                          </Button>
+                        </div>
                       </div>
+
+                      {pitchError && (
+                        <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                          <strong>Could not create the test kit:</strong> {pitchError}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Inner Sub-Tabs (44px Touch Targets) */}
-                    {pitchError && (
-                      <div
-                        role="alert"
-                        className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
-                      >
-                        <strong>Pitch Kit Error:</strong> {pitchError}
-                      </div>
-                    )}
-                    <div
-                      role="tablist"
-                      aria-label="Opportunity details"
-                      className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-2 text-xs"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === "pillars"}
-                        onClick={() => setDetailTab("pillars")}
-                        className={`min-h-[44px] border-b-2 font-semibold transition ${
-                          detailTab === "pillars"
-                            ? "border-blue-700 text-blue-700"
-                            : "border-transparent text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        1. Strategy & 4 Pillars
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === "feasibility"}
-                        onClick={() => setDetailTab("feasibility")}
-                        className={`min-h-[44px] border-b-2 font-semibold transition ${
-                          detailTab === "feasibility"
-                            ? "border-blue-700 text-blue-700"
-                            : "border-transparent text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        3-of-4 Gate
-                        {feasibilityByCandidate[activeCandidate.id]
-                          ? ` (${feasibilityByCandidate[activeCandidate.id].gate.passCount}/4)`
-                          : ""}
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === "seo"}
-                        onClick={() => setDetailTab("seo")}
-                        className={`min-h-[44px] border-b-2 font-semibold transition ${
-                          detailTab === "seo"
-                            ? "border-blue-700 text-blue-700"
-                            : "border-transparent text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        2. SEO Keywords ({econ?.keywords.length ?? 3})
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === "mobile_marketing"}
-                        onClick={() => setDetailTab("mobile_marketing")}
-                        className={`min-h-[44px] border-b-2 font-semibold transition ${
-                          detailTab === "mobile_marketing"
-                            ? "border-blue-700 text-blue-700"
-                            : "border-transparent text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        3. Mobile CPI & Budget
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === "competitors"}
-                        onClick={() => setDetailTab("competitors")}
-                        className={`min-h-[44px] border-b-2 font-semibold transition ${
-                          detailTab === "competitors"
-                            ? "border-blue-700 text-blue-700"
-                            : "border-transparent text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        4. Competitors ({candidateAudits.length})
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={detailTab === "phase6"}
-                        onClick={() => setDetailTab("phase6")}
-                        className={`min-h-[44px] border-b-2 font-semibold transition ${
-                          detailTab === "phase6"
-                            ? "border-blue-700 text-blue-700"
-                            : "border-transparent text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        Phase 5–6: Smoke &amp; MVP
-                      </button>
-                    </div>
-                  </div>
+                    <Tabs value={detailTab} onValueChange={(v) => setDetailTab(v as CandidateDetailTab)} className="border-b border-slate-200 px-3 py-2">
+                      <TabsList aria-label="Idea details">
+                        {detailTabs.map((t) => (
+                          <TabsTrigger key={t.id} value={t.id} title={t.tech} className="min-h-[44px] px-2.5">
+                            {t.label}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
 
                   <CandidateDetailContent
                     detailTab={detailTab}
@@ -278,7 +200,7 @@ export function CandidateOpportunityDetails({
                     onTrackerSaved={(saved) => setTrackersByCandidate((previous) => ({ ...previous, [saved.candidateId]: saved }))}
                     onOpenRegister={onOpenRegister}
                   />
-                </div>
+                </Card>
               );
             })()}
             </div>

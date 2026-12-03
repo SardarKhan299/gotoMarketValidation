@@ -1,28 +1,55 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { TONE_CLASSES, verdictInfo } from "./reportCopy";
 
+const TONE_ICON = { good: CheckCircle2, maybe: AlertTriangle, bad: XCircle };
+
+/** Plain verdict pill ("Go · 88/100"); the engine verdict stays in the tooltip for analysts. */
 export function OpportunityVerdictBadge({ verdict, score }: { verdict: string; score: number }) {
-  if (verdict === "Tier 1 Go") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
-        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-        <span>{score}/100 · {verdict}</span>
-      </span>
-    );
-  }
-  if (verdict === "Tier 2 Hold") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-800">
-        <AlertTriangle className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-        <span>{score}/100 · {verdict}</span>
-      </span>
-    );
-  }
+  const info = verdictInfo(verdict);
+  const Icon = TONE_ICON[info.tone];
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-800">
-      <XCircle className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
-      <span>{score}/100 · {verdict}</span>
-    </span>
+    <Badge
+      variant="outline"
+      title={`${verdict} — ${info.summary}`}
+      className={cn("font-semibold [&>svg]:size-3.5", TONE_CLASSES[info.tone].pill)}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {info.label}
+      <span className="font-mono font-medium opacity-80">{score}/100</span>
+    </Badge>
+  );
+}
+
+/** Circular score meter used in the report hero. */
+export function ScoreRing({ score, verdict, size = 88 }: { score: number; verdict: string; size?: number }) {
+  const tone = verdictInfo(verdict).tone;
+  const r = 40;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, score)) / 100;
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
+        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="10" className="stroke-slate-100" />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          strokeWidth="10"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct)}
+          className={TONE_CLASSES[tone].ring}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-2xl font-bold tabular-nums text-slate-900">{score}</span>
+        <span className="text-[10px] font-medium text-slate-500">of 100</span>
+      </div>
+    </div>
   );
 }

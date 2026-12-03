@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClassEHypothesisForm } from "./ClassEHypothesisForm";
 import { ProblemRegisterPagination } from "./ProblemRegisterPagination";
 import { ProblemRegisterResults } from "./ProblemRegisterResults";
 import { ProblemRegisterToolbar } from "./ProblemRegisterToolbar";
+import { ProblemTopicOverview } from "./ProblemTopicOverview";
 import type { ProblemRegisterCategory, ProblemRegisterItem } from "./types";
 
 const PAGE_SIZE = 20;
@@ -14,6 +18,7 @@ interface ProblemRegisterProps {
   items: ProblemRegisterItem[];
   categories: ProblemRegisterCategory[];
   initialCategoryId?: string;
+  countryName?: string;
   onRefresh: () => Promise<void>;
 }
 
@@ -22,13 +27,13 @@ export function ProblemRegister({
   items,
   categories,
   initialCategoryId,
+  countryName,
   onRefresh,
 }: ProblemRegisterProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("ALL");
   const [classFilter, setClassFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryId ?? "ALL");
-  const [showNativeExcerpt, setShowNativeExcerpt] = useState(false);
   const [page, setPage] = useState(1);
 
   const filteredItems = useMemo(() => {
@@ -46,7 +51,6 @@ export function ProblemRegister({
         item.englishSummary,
         item.impactWorkaround,
         item.businessIdea,
-        item.nativeExcerpt,
         item.sourceTitle,
         item.domainHost,
         item.themeSlug ?? "",
@@ -72,25 +76,26 @@ export function ProblemRegister({
   };
 
   return (
-    <section role="tabpanel" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <header className="border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-5 py-5 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Research evidence
-            </p>
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Problem register</h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Search verified problems, compare opportunities, and open the original source.
-            </p>
-          </div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span className="font-semibold tabular-nums text-slate-900">{filteredItems.length}</span>
-            <span className="text-slate-500">of {items.length} records</span>
-          </div>
-        </div>
-      </header>
+    <Card role="tabpanel" className="gap-0 overflow-hidden py-0">
+      <CardHeader className="border-b border-slate-100 py-5">
+        <CardTitle className="text-base">Everything people complained about</CardTitle>
+        <CardDescription>Search and filter every complaint we found, see the business idea behind it, and open the original post.</CardDescription>
+        <CardAction>
+          <Badge variant="secondary" className="px-2.5 py-1 text-xs tabular-nums">
+            <span className="font-semibold text-slate-900">{filteredItems.length}</span> of {items.length}
+          </Badge>
+        </CardAction>
+      </CardHeader>
+
+      <ProblemTopicOverview
+        categories={categories}
+        countryName={countryName}
+        selected={categoryFilter}
+        onSelect={(id) => {
+          setCategoryFilter(id);
+          setPage(1);
+        }}
+      />
 
       <ProblemRegisterToolbar
         searchQuery={searchQuery}
@@ -98,7 +103,6 @@ export function ProblemRegister({
         classFilter={classFilter}
         categoryFilter={categoryFilter}
         categories={categories}
-        showNativeExcerpt={showNativeExcerpt}
         hasActiveFilters={hasActiveFilters}
         onSearchChange={(value) => {
           setSearchQuery(value);
@@ -116,35 +120,28 @@ export function ProblemRegister({
           setCategoryFilter(value);
           setPage(1);
         }}
-        onNativeExcerptToggle={() => setShowNativeExcerpt((previous) => !previous)}
         onClearFilters={clearFilters}
       />
-
-      <ClassEHypothesisForm scanId={scanId} onRefresh={onRefresh} />
 
       {filteredItems.length === 0 ? (
         <div className="mx-4 my-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center sm:mx-5">
           <h3 className="text-sm font-semibold text-slate-900">
-            {items.length === 0 ? "No evidence in this register yet" : "No matching evidence"}
+            {items.length === 0 ? "No complaints found yet" : "Nothing matches these filters"}
           </h3>
           <p className="mt-1 text-xs text-slate-500">
             {items.length === 0
-              ? "Verified findings will appear here when available."
+              ? "Complaints will appear here once the scan finds them."
               : "Try another search or clear the active filters."}
           </p>
           {items.length > 0 && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="mt-4 inline-flex min-h-10 items-center rounded-lg bg-black px-4 text-xs font-semibold text-white transition hover:bg-slate-800"
-            >
+            <Button size="sm" className="mt-4 min-h-10" onClick={clearFilters}>
               Clear filters
-            </button>
+            </Button>
           )}
         </div>
       ) : (
         <>
-          <ProblemRegisterResults items={pageItems} showNativeExcerpt={showNativeExcerpt} />
+          <ProblemRegisterResults items={pageItems} />
           <ProblemRegisterPagination
             page={safePage}
             pageSize={PAGE_SIZE}
@@ -154,6 +151,10 @@ export function ProblemRegister({
           />
         </>
       )}
-    </section>
+
+      <div className="border-t border-slate-100 p-4 sm:px-5">
+        <ClassEHypothesisForm scanId={scanId} onRefresh={onRefresh} />
+      </div>
+    </Card>
   );
 }

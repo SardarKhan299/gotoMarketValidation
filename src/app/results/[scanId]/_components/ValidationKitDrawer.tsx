@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Copy, Globe, X } from "lucide-react";
+import { ArrowUpRight, Copy, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { MarketCostBenchmark } from "@/lib/engine/marketingEconomics";
 import type { InterviewQuestionItem } from "@/lib/engine/pitchKitGenerator";
 import type { Top5CandidateRow, ValidationPageRow } from "@/db/schema";
@@ -54,14 +55,16 @@ export function ValidationKitDrawer({
                   {drawerCandidate.problemTitle}
                 </h3>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 aria-label="Close validation drawer"
                 onClick={onClose}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+                className="size-11"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
 
             <div className="mt-5 space-y-5 text-xs">
@@ -75,13 +78,12 @@ export function ValidationKitDrawer({
                     {(activeValidationPage.depositCents / 100).toFixed(2)} deposit.
                   </p>
                 </div>
-                <Link
-                  href={`/v/${activeValidationPage.slug}`}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  <span>Open Pilot Page</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                <Button asChild className="min-h-[44px] gap-1.5 text-xs font-semibold">
+                  <Link href={`/v/${activeValidationPage.slug}`}>
+                    <span>Open Pilot Page</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
@@ -97,21 +99,25 @@ export function ValidationKitDrawer({
                       : 0}
                     % ({activeValidationPage.interviewsConfirmed}/{activeValidationPage.interviewsTotal})
                   </div>
-                  <div className="mt-1.5 flex gap-1.5 text-[10px]">
-                    <button
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => onInterviewUpdate("record_interview_confirmed")}
-                      className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-800 hover:bg-emerald-100"
+                      className="min-h-10 border-emerald-200 bg-emerald-50 px-2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
                     >
                       + Pain
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => onInterviewUpdate("record_interview_rejected")}
-                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-100"
+                      className="min-h-10 bg-slate-50 px-2 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
                     >
                       + No
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200 p-3">
@@ -146,14 +152,10 @@ export function ValidationKitDrawer({
                   <span className="font-semibold text-slate-900">
                     Outreach DM ({activeValidationPage.locale})
                   </span>
-                  <button
-                    type="button"
-                    onClick={copyOutreach}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded border border-slate-300 px-2.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-50"
-                  >
+                  <Button type="button" variant="outline" size="sm" onClick={copyOutreach} className="min-h-10 gap-1 text-[11px] font-semibold">
                     <Copy className="h-3 w-3" aria-hidden="true" />
                     {copiedDm ? "Copied" : "Copy"}
-                  </button>
+                  </Button>
                 </div>
                 <p className="rounded bg-slate-50 p-3 leading-relaxed text-slate-800">
                   {activeValidationPage.outreachDm}

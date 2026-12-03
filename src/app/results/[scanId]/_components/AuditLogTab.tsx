@@ -1,8 +1,30 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { CheckCircle2, CircleDashed, ExternalLink, ShieldCheck, XCircle } from "lucide-react";
 import type { TransparencyAuditReport } from "@/lib/engine/auditReportBuilder";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AuditSubTab, PrimaryReportTab } from "./types";
+import { DataQualityPanel } from "./DataQualityPanel";
+
+const CLASS_COLORS: Record<string, string> = {
+  A: "bg-emerald-500",
+  B: "bg-teal-500",
+  C: "bg-blue-500",
+  D: "bg-amber-500",
+  E: "bg-rose-400",
+};
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
 
 export function AuditLogTab({
   primaryTab,
@@ -15,287 +37,265 @@ export function AuditLogTab({
   transparencyReport: TransparencyAuditReport;
   onAuditSubTabChange: (tab: AuditSubTab) => void;
 }) {
+  if (primaryTab !== "audit_log") return null;
+
+  const r = transparencyReport;
+  const kpis = r.masterKpiTable ?? [];
+  const kpiPassed = kpis.filter((k) => k.passed === true).length;
+
   return (
-    <>
-      {/* =====================================================================
-          TAB 4: 5-PART TRANSPARENCY & QUERY LOG
-         ===================================================================== */}
-      {primaryTab === "audit_log" && (
-        <div role="tabpanel" className="rounded-xl border border-slate-200 bg-white shadow-2xs">
-          <div className="border-b border-slate-200 px-6 pt-4">
-            <h2 className="text-sm font-semibold text-slate-900">
-              End-of-Report Transparency Audit
-            </h2>
-            <div role="tablist" aria-label="Audit sections" className="mt-3 flex flex-wrap gap-5 text-xs">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={auditSubTab === "breakdown"}
-                onClick={() => onAuditSubTabChange("breakdown")}
-                className={`min-h-[44px] border-b-2 font-semibold transition ${
-                  auditSubTab === "breakdown"
-                    ? "border-blue-700 text-blue-700"
-                    : "border-transparent text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                1. Class &amp; Platform
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={auditSubTab === "websites"}
-                onClick={() => onAuditSubTabChange("websites")}
-                className={`min-h-[44px] border-b-2 font-semibold transition ${
-                  auditSubTab === "websites"
-                    ? "border-blue-700 text-blue-700"
-                    : "border-transparent text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                2. Websites ({transparencyReport.part4DiscoveryWebsites.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={auditSubTab === "queries"}
-                onClick={() => onAuditSubTabChange("queries")}
-                className={`min-h-[44px] border-b-2 font-semibold transition ${
-                  auditSubTab === "queries"
-                    ? "border-blue-700 text-blue-700"
-                    : "border-transparent text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                3. Queries ({transparencyReport.part3ExecutedQueries.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={auditSubTab === "competitors"}
-                onClick={() => onAuditSubTabChange("competitors")}
-                className={`min-h-[44px] border-b-2 font-semibold transition ${
-                  auditSubTab === "competitors"
-                    ? "border-blue-700 text-blue-700"
-                    : "border-transparent text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                4. Competitor URLs ({transparencyReport.part5CompetitiveIntelligence.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={auditSubTab === "master_kpis"}
-                onClick={() => onAuditSubTabChange("master_kpis")}
-                className={`min-h-[44px] border-b-2 font-semibold transition ${
-                  auditSubTab === "master_kpis"
-                    ? "border-blue-700 text-blue-700"
-                    : "border-transparent text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                5. Master KPI Scorecard
-              </button>
-            </div>
-          </div>
+    <div role="tabpanel" className="space-y-4">
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+          <ShieldCheck className="size-4 text-slate-400" aria-hidden="true" />
+          How we checked
+        </h2>
+        <p className="mt-0.5 max-w-2xl text-xs text-slate-500">
+          Everything behind this report: what kind of sources we used, every website and search, and the competitors we found.
+        </p>
+      </div>
 
-          <div role="tabpanel" className="p-6 text-xs">
-            {auditSubTab === "breakdown" && (
-              <div className="space-y-6">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  {transparencyReport.part1Breakdown.byClass.map((cls) => (
-                    <div
-                      key={cls.evidenceClass}
-                      className="rounded-lg border border-slate-200 p-4"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold text-slate-900">
-                          Class {cls.evidenceClass}
-                        </span>
-                        <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                          {cls.count} ({cls.percentage}%)
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-slate-600">{cls.label}</p>
-                    </div>
-                  ))}
-                </div>
+      {r.phase1ExitGate && <DataQualityPanel gate={r.phase1ExitGate} />}
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {transparencyReport.part1Breakdown.byPlatform.map((plat) => (
-                    <div
-                      key={plat.platform}
-                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3"
-                    >
-                      <span className="font-semibold text-slate-900">{plat.platform}</span>
-                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                        {plat.count} ({plat.percentage}%)
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+      <Tabs value={auditSubTab} onValueChange={(v) => onAuditSubTabChange(v as AuditSubTab)}>
+        <TabsList>
+          <TabsTrigger value="breakdown">Source types</TabsTrigger>
+          <TabsTrigger value="websites">
+            Websites <Badge variant="secondary" className="px-1.5 text-[10px]">{r.part4DiscoveryWebsites.length}</Badge>
+          </TabsTrigger>
+          <TabsTrigger value="queries">
+            Searches <Badge variant="secondary" className="px-1.5 text-[10px]">{r.part3ExecutedQueries.length}</Badge>
+          </TabsTrigger>
+          <TabsTrigger value="competitors">
+            Competitors <Badge variant="secondary" className="px-1.5 text-[10px]">{r.part5CompetitiveIntelligence.length}</Badge>
+          </TabsTrigger>
+          <TabsTrigger value="master_kpis">Scorecard</TabsTrigger>
+        </TabsList>
 
-            {auditSubTab === "websites" && (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {transparencyReport.part4DiscoveryWebsites.map((site) => (
-                  <div
-                    key={site.domainHost}
-                    className="rounded-lg border border-slate-200 p-3.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-semibold text-slate-900">
-                        {site.domainHost}
-                      </span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
-                        {site.itemCount} URLs
-                      </span>
-                    </div>
-                    <div className="mt-1 text-[11px] text-slate-600">
-                      Classes: {site.classes.join(", ")} · {site.platforms.join(", ")}
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      {site.sampleUrls.map((u) => (
-                        <a
-                          key={u}
-                          href={u}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-1 truncate font-mono text-[11px] text-blue-700 hover:underline"
-                        >
-                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{u}</span>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
+        {/* 1. Source types */}
+        <TabsContent value="breakdown" className="space-y-4">
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle>How trustworthy are the sources?</CardTitle>
+              <CardDescription>
+                Class A = people describing their own problem (best). Class E = noise (worst). {r.part1Breakdown.totalItems} items in total.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                {r.part1Breakdown.byClass.map((c) => (
+                  <div key={c.evidenceClass} className={CLASS_COLORS[c.evidenceClass] ?? "bg-slate-400"} style={{ width: `${c.percentage}%` }} />
                 ))}
               </div>
-            )}
-
-            {auditSubTab === "queries" && (
-              <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                {transparencyReport.part3ExecutedQueries.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="flex flex-col justify-between gap-2 px-4 py-2.5 font-mono text-[11px] sm:flex-row sm:items-center"
-                  >
-                    <div className="space-x-2">
-                      <span className="text-slate-600">#{idx + 1}</span>
-                      <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-800">
-                        Class {q.evidenceClass} · {q.platform}
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {r.part1Breakdown.byClass.map((c) => (
+                  <li key={c.evidenceClass} className="rounded-lg border border-slate-200 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 font-semibold text-slate-900">
+                        <span className={`size-2.5 rounded-full ${CLASS_COLORS[c.evidenceClass] ?? "bg-slate-400"}`} aria-hidden="true" />
+                        Class {c.evidenceClass}
                       </span>
-                      <span className="text-slate-900">{q.queryOrEndpoint}</span>
+                      <span className="tabular-nums text-slate-600">{c.percentage}%</span>
                     </div>
-                    <div className="shrink-0 text-slate-600">
+                    <p className="mt-1 leading-snug text-slate-600">{c.label}</p>
+                    <p className="mt-1 text-[11px] tabular-nums text-slate-400">{c.count} items</p>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+
+          <Card className="gap-4">
+            <CardHeader>
+              <CardTitle>Which platforms the data came from</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {r.part1Breakdown.byPlatform.map((p) => (
+                <div key={p.platform} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-900">{p.platform}</span>
+                    <span className="tabular-nums text-slate-600">
+                      {p.count} · {p.percentage}%
+                    </span>
+                  </div>
+                  <Progress value={p.percentage} indicatorClassName="bg-blue-500" />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 2. Websites */}
+        <TabsContent value="websites">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {r.part4DiscoveryWebsites.map((site) => (
+              <li key={site.domainHost}>
+                <Card className="h-full gap-2 px-4 py-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[13px] font-semibold text-slate-900">{site.domainHost}</span>
+                    <Badge variant="secondary" className="tabular-nums">{site.itemCount} pages</Badge>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {site.platforms.map((p) => (
+                      <Badge key={p} variant="outline">{p}</Badge>
+                    ))}
+                    {site.classes.map((c) => (
+                      <Badge key={c} variant="outline" className="text-slate-500">Class {c}</Badge>
+                    ))}
+                  </div>
+                  <div className="mt-1 space-y-1">
+                    {site.sampleUrls.slice(0, 3).map((u) => (
+                      <a
+                        key={u}
+                        href={u}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={u}
+                        className="flex min-h-7 items-center gap-1.5 text-[11px] text-blue-700 hover:underline"
+                      >
+                        <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{u.replace(/^https?:\/\/(www\.)?/, "")}</span>
+                      </a>
+                    ))}
+                  </div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </TabsContent>
+
+        {/* 3. Searches */}
+        <TabsContent value="queries">
+          <Card className="gap-0 py-0">
+            <ul className="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
+              {r.part3ExecutedQueries.map((q, idx) => (
+                <li key={q.id} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="mt-0.5 w-6 shrink-0 text-right text-[11px] tabular-nums text-slate-400">{idx + 1}</span>
+                    <span className="break-words font-mono text-xs text-slate-800">{q.queryOrEndpoint}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5 pl-8 sm:pl-0">
+                    <Badge variant="outline">{q.platform}</Badge>
+                    <Badge variant="outline" className="text-slate-500">Class {q.evidenceClass}</Badge>
+                    <Badge variant={q.resultsCount > 0 ? "success" : "secondary"} className="tabular-nums">
                       {q.resultsCount} results
+                    </Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </TabsContent>
+
+        {/* 4. Competitors */}
+        <TabsContent value="competitors">
+          <ul className="grid gap-3 md:grid-cols-2">
+            {r.part5CompetitiveIntelligence.map((comp, idx) => (
+              <li key={`${comp.incumbentName}-${idx}`}>
+                <Card className="h-full gap-3 px-4 py-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-[13px] font-semibold text-slate-900">{comp.incumbentName}</p>
+                      <p className="text-[11px] text-slate-500">Pricing: {comp.pricingModel}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <Badge variant="secondary">Idea #{comp.candidateRank}</Badge>
+                      <Badge variant="outline">{comp.platform}</Badge>
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+                  <p className="rounded-lg bg-amber-50/70 p-3 text-xs leading-relaxed text-slate-700">
+                    <span className="font-semibold text-amber-900">Weak spot: </span>
+                    {comp.verifiedWeakness}
+                  </p>
+                  <div className="mt-auto flex flex-wrap gap-4 text-xs font-semibold">
+                    <a href={comp.competitorUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-blue-700 hover:underline">
+                      {hostOf(comp.competitorUrl)} <ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                    <a href={comp.reviewSourceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-slate-600 hover:underline">
+                      Reviews <ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </TabsContent>
 
-            {auditSubTab === "competitors" && (
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
-                    <tr>
-                      <th className="px-3.5 py-2.5">Rank</th>
-                      <th className="px-3.5 py-2.5">Incumbent</th>
-                      <th className="px-3.5 py-2.5">Platform</th>
-                      <th className="px-3.5 py-2.5">Pricing</th>
-                      <th className="px-3.5 py-2.5">Verified Weakness</th>
-                      <th className="px-3.5 py-2.5">URLs</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {transparencyReport.part5CompetitiveIntelligence.map((comp, idx) => (
-                      <tr key={`${comp.incumbentName}-${idx}`}>
-                        <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-900">
-                          #{comp.candidateRank}
-                        </td>
-                        <td className="px-3.5 py-2.5 font-semibold text-slate-900">
-                          {comp.incumbentName}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-slate-700">{comp.platform}</td>
-                        <td className="px-3.5 py-2.5 font-mono text-[11px] text-slate-700">
-                          {comp.pricingModel}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-slate-700">
-                          {comp.verifiedWeakness}
-                        </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5">
-                          <a
-                            href={comp.competitorUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mr-3 inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
-                          >
-                            Pricing <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </a>
-                          <a
-                            href={comp.reviewSourceUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:underline"
-                          >
-                            Reviews <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        {/* 5. Scorecard */}
+        <TabsContent value="master_kpis">
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-slate-100 py-4">
+              <CardTitle>Scorecard</CardTitle>
+              <CardDescription>
+                {kpiPassed} of {kpis.length} targets met. The rest are tracked or need a look.
+              </CardDescription>
+            </CardHeader>
 
-            {auditSubTab === "master_kpis" && transparencyReport.masterKpiTable && (
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3">Phase / Milestone</th>
-                      <th className="px-3 py-3">Key Metric / KPI</th>
-                      <th className="px-3 py-3">Target Threshold</th>
-                      <th className="px-3 py-3">Observed</th>
-                      <th className="px-4 py-3 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {transparencyReport.masterKpiTable.map((row) => (
-                      <tr key={row.phase} className="hover:bg-slate-50">
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
-                          {row.phase}
-                        </td>
-                        <td className="px-3 py-3 text-slate-800">{row.metric}</td>
-                        <td className="px-3 py-3 text-slate-600">{row.threshold}</td>
-                        <td className="px-3 py-3 font-mono text-[11px] text-slate-800">
-                          {row.observedValue}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <span
-                            className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                              row.passed === true
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                : row.passed === false
-                                  ? "border-rose-200 bg-rose-50 text-rose-800"
-                                  : "border-slate-200 bg-slate-50 text-slate-700"
-                            }`}
-                          >
-                            {row.passed === true
-                              ? "PASS"
-                              : row.passed === false
-                                ? "REVIEW"
-                                : "TRACKED"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+            {/* Mobile list */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {kpis.map((row) => (
+                <li key={row.phase} className="space-y-1 px-4 py-3 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-slate-900">{row.phase}</span>
+                    <KpiStatus passed={row.passed} />
+                  </div>
+                  <p className="text-slate-700">{row.metric}</p>
+                  <p className="text-slate-500">Target: {row.threshold}</p>
+                  <p className="font-mono text-[11px] text-slate-800">Found: {row.observedValue}</p>
+                </li>
+              ))}
+            </ul>
 
-    </>
+            {/* Desktop table */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-5">Stage</TableHead>
+                    <TableHead>What we measure</TableHead>
+                    <TableHead>Target</TableHead>
+                    <TableHead>Found</TableHead>
+                    <TableHead className="pr-5 text-right">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {kpis.map((row) => (
+                    <TableRow key={row.phase}>
+                      <TableCell className="pl-5 align-top font-semibold text-slate-900">{row.phase}</TableCell>
+                      <TableCell className="whitespace-normal align-top text-xs text-slate-800">{row.metric}</TableCell>
+                      <TableCell className="whitespace-normal align-top text-xs text-slate-600">{row.threshold}</TableCell>
+                      <TableCell className="whitespace-normal align-top font-mono text-[11px] text-slate-800">{row.observedValue}</TableCell>
+                      <TableCell className="pr-5 text-right align-top">
+                        <KpiStatus passed={row.passed} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function KpiStatus({ passed }: { passed: boolean | null | undefined }) {
+  if (passed === true)
+    return (
+      <Badge variant="success">
+        <CheckCircle2 aria-hidden="true" /> Met
+      </Badge>
+    );
+  if (passed === false)
+    return (
+      <Badge variant="destructive">
+        <XCircle aria-hidden="true" /> Needs a look
+      </Badge>
+    );
+  return (
+    <Badge variant="secondary">
+      <CircleDashed aria-hidden="true" /> Tracked
+    </Badge>
   );
 }

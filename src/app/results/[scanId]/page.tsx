@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   setActiveAnalyticsSection,
@@ -43,9 +42,9 @@ export default function ScanResultsPage() {
   const [shareTokenParam, setShareTokenParam] = useState<string | null>(null);
   const [primaryTab, setPrimaryTab] = useState<PrimaryReportTab>("opportunities");
   const [selectedRank, setSelectedRank] = useState<number>(1);
+  const [ideaOpen, setIdeaOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<CandidateDetailTab>("pillars");
   const [auditSubTab, setAuditSubTab] = useState<AuditSubTab>("breakdown");
-  const [selectedTab1Category, setSelectedTab1Category] = useState<string | null>(null);
   const [registerCategoryId, setRegisterCategoryId] = useState<string | null>(null);
   const [drawerCandidate, setDrawerCandidate] = useState<Top5CandidateRow | null>(null);
   const [activeValidationPage, setActiveValidationPage] =
@@ -268,8 +267,10 @@ export default function ScanResultsPage() {
         transparencyReport={transparencyReport}
         primaryTab={primaryTab}
         exportShareParam={exportShareParam}
+        compact={primaryTab === "opportunities" && ideaOpen}
         onPrimaryTabChange={(tab) => {
           if (tab === "register") setRegisterCategoryId(null);
+          if (tab === "opportunities") setIdeaOpen(false);
           setPrimaryTab(tab);
         }}
       />
@@ -288,13 +289,18 @@ export default function ScanResultsPage() {
         competitorAudits={competitorAudits}
         transparencyReport={transparencyReport}
         activeCandidate={activeCandidate}
-        selectedTab1Category={selectedTab1Category}
-        setSelectedTab1Category={setSelectedTab1Category}
         onOpenRegister={(categoryId) => {
           setRegisterCategoryId(categoryId);
           setPrimaryTab("register");
         }}
-        setSelectedRank={setSelectedRank}
+        ideaOpen={ideaOpen}
+        onOpenIdea={(rank) => {
+          setSelectedRank(rank);
+          setDetailTab("pillars");
+          setIdeaOpen(true);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onCloseIdea={() => setIdeaOpen(false)}
         detailTab={detailTab}
         setDetailTab={setDetailTab}
         mkt={mkt}
@@ -315,6 +321,7 @@ export default function ScanResultsPage() {
         onViewPlaybook={(rank) => {
           setSelectedRank(rank);
           setDetailTab("seo");
+          setIdeaOpen(true);
           setPrimaryTab("opportunities");
         }}
       />
@@ -325,6 +332,7 @@ export default function ScanResultsPage() {
           items={transparencyReport.part2ProblemRegister}
           categories={transparencyReport.categoryBreakdown}
           initialCategoryId={registerCategoryId ?? undefined}
+          countryName={scan.countryName}
           onRefresh={loadReport}
         />
       )}

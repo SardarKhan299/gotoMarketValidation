@@ -1,9 +1,8 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { OpportunityCategoryExplorer } from "./OpportunityCategoryExplorer";
 import { CandidateOpportunityDetails } from "./CandidateOpportunityDetails";
-import { RankedOpportunityList } from "./RankedOpportunityList";
+import { IdeaPager, RankedOpportunityList } from "./RankedOpportunityList";
 import type { FeasibilityCandidatePayload } from "@/components/FeasibilityGatePanel";
 import type {
   CompetitorAuditRow,
@@ -27,10 +26,10 @@ export interface OpportunitiesTabProps {
   competitorAudits: CompetitorAuditRow[];
   transparencyReport: TransparencyAuditReport;
   activeCandidate?: Top5CandidateRow;
-  selectedTab1Category: string | null;
-  setSelectedTab1Category: Dispatch<SetStateAction<string | null>>;
   onOpenRegister: (categoryId: string) => void;
-  setSelectedRank: Dispatch<SetStateAction<number>>;
+  ideaOpen: boolean;
+  onOpenIdea: (rank: number) => void;
+  onCloseIdea: () => void;
   detailTab: CandidateDetailTab;
   setDetailTab: Dispatch<SetStateAction<CandidateDetailTab>>;
   mkt: MarketCostBenchmark;
@@ -52,10 +51,10 @@ export function OpportunitiesTab(props: OpportunitiesTabProps) {
     competitorAudits,
     transparencyReport,
     activeCandidate,
-    selectedTab1Category,
-    setSelectedTab1Category,
     onOpenRegister,
-    setSelectedRank,
+    ideaOpen,
+    onOpenIdea,
+    onCloseIdea,
     detailTab,
     setDetailTab,
     mkt,
@@ -72,44 +71,42 @@ export function OpportunitiesTab(props: OpportunitiesTabProps) {
       {/* =====================================================================
           TAB 1: TOP 5 OPPORTUNITIES & CATEGORIZED PROBLEMS FOUND
          ===================================================================== */}
-      {primaryTab === "opportunities" && activeCandidate && (
+      {primaryTab === "opportunities" && activeCandidate && !ideaOpen && (
         <div role="tabpanel" className="space-y-6">
-          <OpportunityCategoryExplorer
-            categories={transparencyReport.categoryBreakdown}
-            totalItems={transparencyReport.part1Breakdown.totalItems}
-            countryName={scan.countryName}
-            selectedCategory={selectedTab1Category}
-            onSelectCategory={setSelectedTab1Category}
+          <RankedOpportunityList
+            candidates={top5Candidates}
+            transparencyReport={transparencyReport}
+            onOpenIdea={onOpenIdea}
+          />
+        </div>
+      )}
+
+      {primaryTab === "opportunities" && activeCandidate && ideaOpen && (
+        <div role="tabpanel" className="space-y-4">
+          <IdeaPager
+            candidates={top5Candidates}
+            activeRank={activeCandidate.rank}
+            onBack={onCloseIdea}
+            onOpenIdea={onOpenIdea}
+          />
+          <CandidateOpportunityDetails
+            scan={scan}
+            data={data}
+            competitorAudits={competitorAudits}
+            transparencyReport={transparencyReport}
+            activeCandidate={activeCandidate}
+            detailTab={detailTab}
+            setDetailTab={setDetailTab}
+            mkt={mkt}
+            generatingPitchId={generatingPitchId}
+            handleValidateAndPitch={handleValidateAndPitch}
+            pitchError={pitchError}
+            feasibilityByCandidate={feasibilityByCandidate}
+            setFeasibilityByCandidate={setFeasibilityByCandidate}
+            trackersByCandidate={trackersByCandidate}
+            setTrackersByCandidate={setTrackersByCandidate}
             onOpenRegister={onOpenRegister}
           />
-
-          <div className="grid gap-6 lg:grid-cols-12">
-            <RankedOpportunityList
-              candidates={top5Candidates}
-              activeRank={activeCandidate.rank}
-              transparencyReport={transparencyReport}
-              onSelectRank={setSelectedRank}
-            />
-
-            <CandidateOpportunityDetails
-              scan={scan}
-              data={data}
-              competitorAudits={competitorAudits}
-              transparencyReport={transparencyReport}
-              activeCandidate={activeCandidate}
-              detailTab={detailTab}
-              setDetailTab={setDetailTab}
-              mkt={mkt}
-              generatingPitchId={generatingPitchId}
-              handleValidateAndPitch={handleValidateAndPitch}
-              pitchError={pitchError}
-              feasibilityByCandidate={feasibilityByCandidate}
-              setFeasibilityByCandidate={setFeasibilityByCandidate}
-              trackersByCandidate={trackersByCandidate}
-              setTrackersByCandidate={setTrackersByCandidate}
-              onOpenRegister={onOpenRegister}
-            />
-          </div>
         </div>
       )}
     </>

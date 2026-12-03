@@ -227,11 +227,12 @@ test("buildTransparencyAuditReport populates categoryBreakdown, top5CandidateCat
   assert.equal(report.part2ProblemRegister[0]?.categoryId, "tax_einvoicing");
   assert.equal(report.part2ProblemRegister[2]?.categoryId, "billing_payments");
 
-  const resultsUi = fs.readFileSync(
-    path.resolve(process.cwd(), "src/app/results/[scanId]/page.tsx"),
-    "utf8"
-  );
-  assert.ok(resultsUi.includes("Discovered Problem Categories"));
+  const resultsDir = path.resolve(process.cwd(), "src/app/results/[scanId]/_components");
+  const resultsUi = fs
+    .readdirSync(resultsDir)
+    .map((f) => fs.readFileSync(path.join(resultsDir, f), "utf8"))
+    .join("\n") + fs.readFileSync(path.resolve(process.cwd(), "src/components/workspace/problem-register/ProblemRegisterToolbar.tsx"), "utf8");
+  assert.ok(resultsUi.includes("complain about"));
   assert.ok(resultsUi.includes("Real Problems Found in This Category"));
   assert.ok(resultsUi.includes('aria-label="Filter by category"'));
 });

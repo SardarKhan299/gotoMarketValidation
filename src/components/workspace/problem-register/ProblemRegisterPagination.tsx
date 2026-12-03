@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export function ProblemRegisterPagination({
   page,
@@ -19,32 +20,20 @@ export function ProblemRegisterPagination({
   const lastItem = Math.min(page * pageSize, totalItems);
 
   return (
-    <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+    <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <p>
-        {firstItem}–{lastItem} of <span className="font-semibold text-slate-900">{totalItems}</span> records
+        Showing {firstItem}–{lastItem} of <span className="font-semibold text-slate-900">{totalItems}</span>
       </p>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-40"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Prev
-        </button>
-        <span className="min-w-14 text-center font-mono text-xs">
+        <Button variant="outline" size="sm" className="min-h-10" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>
+          <ChevronLeft aria-hidden="true" /> Prev
+        </Button>
+        <span className="min-w-14 text-center tabular-nums">
           {page} / {totalPages}
         </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-40"
-        >
-          Next
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <Button variant="outline" size="sm" className="min-h-10" disabled={page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))}>
+          Next <ChevronRight aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );

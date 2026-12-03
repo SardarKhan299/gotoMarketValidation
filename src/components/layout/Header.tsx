@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FolderKanban, Globe2, Plus, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 
@@ -31,18 +32,17 @@ export function Header() {
             const active = isActive(pathname, item);
             const Icon = item.icon;
             return (
-              <Link
+              <Button
                 key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition sm:px-3 sm:text-sm",
-                  active ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
-                )}
+                asChild
+                variant={active ? "secondary" : "ghost"}
+                className={cn("min-h-[44px] gap-1.5 px-2.5 text-xs sm:px-3 sm:text-sm", !active && "text-slate-500")}
               >
-                <Icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />
-                {item.label}
-              </Link>
+                <Link href={item.href} aria-current={active ? "page" : undefined}>
+                  <Icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              </Button>
             );
           })}
         </nav>

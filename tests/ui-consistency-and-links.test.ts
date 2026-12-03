@@ -25,6 +25,13 @@ function walkTsxFiles(dirRel: string): string[] {
   return results;
 }
 
+/** The results route is split into _components; read them together. */
+function readResultsUi(): string {
+  const dir = path.resolve(ROOT, "src/app/results/[scanId]/_components");
+  const parts = fs.readdirSync(dir).filter((f) => f.endsWith(".tsx")).map((f) => fs.readFileSync(path.join(dir, f), "utf8"));
+  return [readSrc("src/app/results/[scanId]/page.tsx"), ...parts].join("\n");
+}
+
 test("All internal static routes and public discovery links resolve to real App Router / public targets", () => {
   const validStaticPaths = new Set([
     "/",
@@ -103,7 +110,7 @@ test("Design-system consistency, navigation, accessibility, and pitch UX invaria
     "src/app/not-found.tsx",
   ];
   for (const pagePath of uiPages) {
-    const src = readSrc(pagePath);
+    const src = pagePath.startsWith("src/app/results/") ? readResultsUi() : readSrc(pagePath);
     assert.ok(src.includes("<h1"), `${pagePath} must render a semantic <h1> heading`);
     assert.ok(
       src.includes("tracking-tight text-slate-900"),
@@ -127,7 +134,7 @@ test("Design-system consistency, navigation, accessibility, and pitch UX invaria
   assert.ok(marketBrief.includes("/?country=${pack.code}"), "Market brief CTA must pre-select country");
 
   // Slide-over drawer Escape + backdrop dismissal; results view has no print export action
-  const results = readSrc("src/app/results/[scanId]/page.tsx");
+  const results = readResultsUi();
   assert.ok(results.includes('e.key === "Escape"'), "Slide-over drawer must close on Escape");
   assert.ok(results.includes("stopPropagation"), "Slide-over drawer overlay must close on click outside");
   assert.ok(
