@@ -640,6 +640,15 @@ export function buildVerificationLinks(options: {
     note: "Look for an upward slope over the past 12 months.",
   };
 
+  const googleScholar: VerificationLink = {
+    id: "google_scholar",
+    label: "Peer-reviewed papers & citations (2024+)",
+    tool: "Google Scholar",
+    url: `https://scholar.google.com/scholar?q=${kw}&as_ylo=2024`,
+    checks: ["demand", "clear_advantage"],
+    note: "Inspect recent academic studies, literature gaps, and citations for capstones, theses, or deep-tech validation.",
+  };
+
   if (options.platform === "Web / SaaS") {
     return [
       {
@@ -677,6 +686,7 @@ export function buildVerificationLinks(options: {
         note: "The same ad running 60+ days signals a profitable angle.",
       },
       trends,
+      googleScholar,
     ];
   }
 
@@ -707,6 +717,7 @@ export function buildVerificationLinks(options: {
         note: "Find the top 3 recurring complaints to fix.",
       },
       trends,
+      googleScholar,
     ];
   }
 
@@ -728,6 +739,7 @@ export function buildVerificationLinks(options: {
       checks: ["weak_competition", "proven_money"],
       note: "Apps < 6 months old with 10k+ downloads; inspect AdMob / RevenueCat / AppsFlyer SDKs.",
     },
+    googleScholar,
   ];
 }
 

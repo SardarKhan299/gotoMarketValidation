@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BookOpen,
+  Cpu,
   ExternalLink,
   Flame,
   Gamepad2,
@@ -21,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-type TrendTab = "topics" | "apps" | "games" | "websites";
+type TrendTab = "topics" | "ai" | "papers" | "websites" | "apps" | "games";
 
 function buildValidateHref(countryCode: string, topic: string): string {
   const clean = topic.trim().slice(0, 110);
@@ -68,9 +70,11 @@ export default function TrendingPage() {
 
   const tabs: Array<{ id: TrendTab; label: string; count: number; icon: React.ComponentType<{ className?: string }> }> = [
     { id: "topics", label: "Trending Topics", count: data?.topics.length ?? 0, icon: TrendingUp },
+    { id: "ai", label: "AI News & Topics", count: data?.aiNews.length ?? 0, icon: Cpu },
+    { id: "papers", label: "Research Papers", count: data?.papers.length ?? 0, icon: BookOpen },
+    { id: "websites", label: "Websites & SaaS", count: data?.websites.length ?? 0, icon: Globe },
     { id: "apps", label: "Top Apps", count: data?.apps.length ?? 0, icon: Smartphone },
     { id: "games", label: "Top Games", count: data?.games.length ?? 0, icon: Gamepad2 },
-    { id: "websites", label: "Websites & SaaS", count: data?.websites.length ?? 0, icon: Globe },
   ];
 
   return (
@@ -312,6 +316,134 @@ export default function TrendingPage() {
             </div>
           )}
 
+          {/* TAB 2: TRENDING AI NEWS & TOPICS */}
+          {activeTab === "ai" && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(data?.aiNews ?? []).length === 0 ? (
+                <Card className="sm:col-span-2 lg:col-span-3">
+                  <CardContent className="p-6 text-xs text-slate-600">
+                    No live AI news or rising AI repositories returned right now.
+                  </CardContent>
+                </Card>
+              ) : (
+                data!.aiNews.map((item) => (
+                  <Card key={item.id} className="flex flex-col justify-between">
+                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className="text-[10px]">
+                            {item.source}
+                          </Badge>
+                          <span className="font-mono text-[11px] font-semibold text-slate-700">
+                            {item.metricLabel}
+                          </span>
+                        </div>
+                        <h2 className="mt-1.5 line-clamp-2 text-sm font-semibold text-slate-900">
+                          {item.title}
+                        </h2>
+                        <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
+                        >
+                          <span>Read</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <Link
+                          href={buildValidateHref(activeCountryCode, item.title)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <span>Validate AI idea</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: TRENDING RESEARCH PAPERS (OPENALEX + ARXIV + GOOGLE SCHOLAR) */}
+          {activeTab === "papers" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(data?.papers ?? []).length === 0 ? (
+                <Card className="sm:col-span-2">
+                  <CardContent className="p-6 text-xs text-slate-600">
+                    No live OpenAlex or arXiv research papers returned right now.
+                  </CardContent>
+                </Card>
+              ) : (
+                data!.papers.map((paper) => (
+                  <Card key={paper.id} className="flex flex-col justify-between">
+                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="outline" className="text-[10px]">
+                              {paper.source}
+                            </Badge>
+                            {paper.year && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {paper.year}
+                              </span>
+                            )}
+                          </div>
+                          {paper.citedByCount !== null && (
+                            <Badge variant="secondary" className="font-mono text-[10px]">
+                              {paper.citedByCount.toLocaleString("en-US")} citations
+                            </Badge>
+                          )}
+                        </div>
+                        <h2 className="mt-1.5 line-clamp-2 text-sm font-semibold text-slate-900">
+                          {paper.title}
+                        </h2>
+                        <p className="mt-1 truncate text-xs text-slate-600">
+                          {paper.authors} · <span className="text-slate-500">{paper.venue}</span>
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <div className="flex items-center gap-3">
+                          <a
+                            href={paper.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-700 hover:text-blue-700"
+                          >
+                            <span>Paper</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                          <a
+                            href={paper.scholarUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
+                          >
+                            <span>Google Scholar</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                        </div>
+                        <Link
+                          href={buildValidateHref(activeCountryCode, paper.title)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <span>Validate idea</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          )}
+
           {/* TAB 4: TRENDING WEBSITES & SAAS */}
           {activeTab === "websites" && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -370,7 +502,7 @@ export default function TrendingPage() {
           {data && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-500">
               <span>
-                Live public feeds: Google Trends RSS ({data.sourceStatus.googleTrends}) · Apple App Store Apps ({data.sourceStatus.appleApps}) · Apple Games ({data.sourceStatus.appleGames}) · Hacker News Show HN ({data.sourceStatus.hackerNews}) · GitHub Rising ({data.sourceStatus.githubRising})
+                Live public feeds: Google Trends ({data.sourceStatus.googleTrends}) · AI News ({data.sourceStatus.aiNews}) · OpenAlex/arXiv Papers ({data.sourceStatus.academicPapers}) · Show HN ({data.sourceStatus.hackerNews}) · GitHub ({data.sourceStatus.githubRising}) · Apple Store ({data.sourceStatus.appleApps})
               </span>
               <span className="font-mono">
                 Fetched {data.fetchedAt.slice(0, 16).replace("T", " ")} UTC

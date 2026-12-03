@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import {
   fetchRegionalTrends,
   parseAppleRssEntries,
+  parseArxivAtom,
   parseGitHubRisingRepos,
   parseGoogleTrendsRss,
   parseHackerNewsShowHn,
+  parseOpenAlexWorks,
   resolveCountryFromIsoOrCode,
 } from "@/lib/trending/regionalTrends";
+import { buildVerificationLinks } from "@/lib/feasibility/zeroCostGate";
 import { MARKET_CAPABILITY_BY_CODE } from "@/lib/capabilities/markets";
 import { GET as getTrendingRoute } from "@/app/api/trending/route";
 
@@ -120,4 +123,40 @@ test("GET /api/trending rejects unsupported country codes with HTTP 400", async 
     new Request("http://localhost/api/trending?country=ZZZ")
   );
   assert.equal(badRes.status, 400);
+});
+
+test("OpenAlex and arXiv parsers extract papers with Google Scholar links, and Feasibility Gate includes Google Scholar", () => {
+  const oa = parseOpenAlexWorks({
+    results: [
+      {
+        id: "https://openalex.org/W12345",
+        display_name: "Automated Compliance in European SMEs",
+        publication_year: 2025,
+        cited_by_count: 142,
+        doi: "https://doi.org/10.1000/test",
+        primary_location: {
+          landing_page_url: "https://doi.org/10.1000/test",
+          source: { display_name: "Journal of Software Systems" },
+        },
+        authorships: [{ author: { display_name: "A. Researcher" } }],
+      },
+    ],
+  });
+  assert.equal(oa.length, 1);
+  assert.equal(oa[0].citedByCount, 142);
+  assert.match(oa[0].scholarUrl, /scholar\.google\.com\/scholar\?q=/);
+
+  const arxiv = parseArxivAtom(
+    `<feed><entry><id>https://arxiv.org/abs/2601.00001</id><title>Agentic Market Research</title><published>2026-01-15T00:00:00Z</published><author><name>Jane Doe</name></author></entry></feed>`
+  );
+  assert.equal(arxiv.length, 1);
+  assert.equal(arxiv[0].year, 2026);
+  assert.equal(arxiv[0].source, "arXiv");
+
+  const links = buildVerificationLinks({
+    platform: "Web / SaaS",
+    keyword: "sme compliance",
+    countryIso2: "NL",
+  });
+  assert.ok(links.some((l) => l.id === "google_scholar" && l.url.includes("scholar.google.com")));
 });

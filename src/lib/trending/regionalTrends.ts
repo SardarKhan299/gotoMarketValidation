@@ -35,8 +35,20 @@ export interface TrendingWebsiteItem {
   url: string;
   discussionUrl: string | null;
   metricLabel: string;
-  source: "Hacker News (Show HN)" | "GitHub Rising";
+  source: "Hacker News (Show HN)" | "GitHub Rising" | "Hacker News AI" | "GitHub AI";
   publishedAt: string | null;
+}
+
+export interface TrendingPaperItem {
+  id: string;
+  title: string;
+  authors: string;
+  venue: string;
+  year: number | null;
+  citedByCount: number | null;
+  url: string;
+  scholarUrl: string;
+  source: "OpenAlex" | "arXiv";
 }
 
 export type FeedStatus = "ok" | "empty" | "failed";
@@ -58,11 +70,15 @@ export interface RegionalTrendsResponse {
     appleGames: FeedStatus;
     hackerNews: FeedStatus;
     githubRising: FeedStatus;
+    aiNews: FeedStatus;
+    academicPapers: FeedStatus;
   };
   topics: TrendingTopicItem[];
   apps: TrendingAppItem[];
   games: TrendingAppItem[];
   websites: TrendingWebsiteItem[];
+  aiNews: TrendingWebsiteItem[];
+  papers: TrendingPaperItem[];
 }
 
 const REQUEST_HEADERS = {
@@ -257,6 +273,89 @@ export function parseGitHubRisingRepos(
   return out;
 }
 
+export function parseOpenAlexWorks(
+  json: {
+    results?: Array<{
+      id?: string;
+      display_name?: string;
+      publication_year?: number;
+      cited_by_count?: number;
+      doi?: string | null;
+      primary_location?: {
+        landing_page_url?: string | null;
+        source?: { display_name?: string | null } | null;
+      } | null;
+      authorships?: Array<{ author?: { display_name?: string } }>;
+    }>;
+  } | null | undefined,
+  limit = 8
+): TrendingPaperItem[] {
+  const results = Array.isArray(json?.results) ? json!.results! : [];
+  const out: TrendingPaperItem[] = [];
+  for (const w of results) {
+    if (out.length >= limit) break;
+    const title = w.display_name?.trim();
+    if (!title) continue;
+    const authorNames = (w.authorships ?? [])
+      .map((a) => a.author?.display_name?.trim())
+      .filter((n): n is string => Boolean(n))
+      .slice(0, 3);
+    const authors =
+      authorNames.length > 0
+        ? authorNames.join(", ") + ((w.authorships?.length ?? 0) > 3 ? " et al." : "")
+        : "Academic Research";
+    const landing = w.primary_location?.landing_page_url;
+    const url =
+      (landing && /^https?:\/\//i.test(landing) ? landing : null) ||
+      (w.doi && /^https?:\/\//i.test(w.doi) ? w.doi : null) ||
+      (w.id && /^https?:\/\//i.test(w.id) ? w.id : "https://openalex.org/");
+
+    out.push({
+      id: `oa_${out.length + 1}_${(w.id ?? "").slice(-8)}`,
+      title,
+      authors,
+      venue: w.primary_location?.source?.display_name?.trim() || "OpenAlex Peer-Reviewed",
+      year: typeof w.publication_year === "number" ? w.publication_year : null,
+      citedByCount: typeof w.cited_by_count === "number" ? w.cited_by_count : null,
+      url,
+      scholarUrl: `https://scholar.google.com/scholar?q=${encodeURIComponent(title)}`,
+      source: "OpenAlex",
+    });
+  }
+  return out;
+}
+
+export function parseArxivAtom(xml: string, limit = 6): TrendingPaperItem[] {
+  const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) ?? [];
+  const out: TrendingPaperItem[] = [];
+  for (const entry of entries) {
+    if (out.length >= limit) break;
+    const titleRaw = entry.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "";
+    const title = decodeXmlEntities(titleRaw);
+    if (!title) continue;
+    const idRaw = entry.match(/<id>([\s\S]*?)<\/id>/)?.[1]?.trim() ?? "";
+    const url = /^https?:\/\//i.test(idRaw) ? idRaw : "https://arxiv.org/";
+    const pubRaw = entry.match(/<published>([\s\S]*?)<\/published>/)?.[1] ?? "";
+    const yearMatch = pubRaw.match(/^(\d{4})/);
+    const authorMatches = Array.from(entry.matchAll(/<author>\s*<name>([\s\S]*?)<\/name>/g))
+      .map((m) => decodeXmlEntities(m[1]))
+      .filter(Boolean)
+      .slice(0, 3);
+    out.push({
+      id: `arxiv_${out.length + 1}`,
+      title,
+      authors: authorMatches.length > 0 ? authorMatches.join(", ") : "arXiv Preprint",
+      venue: "arXiv (CS / AI)",
+      year: yearMatch ? Number(yearMatch[1]) : null,
+      citedByCount: null,
+      url,
+      scholarUrl: `https://scholar.google.com/scholar?q=${encodeURIComponent(title)}`,
+      source: "arXiv",
+    });
+  }
+  return out;
+}
+
 async function fetchWithTimeout(
   url: string,
   fetchImpl: typeof fetch,
@@ -293,13 +392,34 @@ export async function fetchRegionalTrends(options: {
   const appleGamesUrl = `https://itunes.apple.com/${encodeURIComponent(storeCc)}/rss/topfreeapplications/limit=12/genre=6014/json`;
   const hnUrl = "https://hn.algolia.com/api/v1/search?tags=show_hn&hitsPerPage=10";
   const ghUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(`created:>${twoWeeksAgo} stars:>50`)}&sort=stars&order=desc&per_page=8`;
+  const hnAiUrl =
+    "https://hn.algolia.com/api/v1/search_by_date?query=AI+LLM+agent&tags=story&numericFilters=points>25&hitsPerPage=10";
+  const ghAiUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(`topic:ai created:>${twoWeeksAgo}`)}&sort=stars&order=desc&per_page=6`;
+  const openAlexUrl =
+    "https://api.openalex.org/works?filter=publication_year:2025-2026&sort=cited_by_count:desc&per-page=8&select=id,display_name,publication_year,cited_by_count,doi,primary_location,authorships";
+  const arxivUrl =
+    "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.SE&sortBy=submittedDate&sortOrder=descending&max_results=6";
 
-  const [trendsRes, appsRes, gamesRes, hnRes, ghRes] = await Promise.all([
+  const [
+    trendsRes,
+    appsRes,
+    gamesRes,
+    hnRes,
+    ghRes,
+    hnAiRes,
+    ghAiRes,
+    openAlexRes,
+    arxivRes,
+  ] = await Promise.all([
     fetchWithTimeout(trendsUrl, fetcher),
     fetchWithTimeout(appleAppsUrl, fetcher),
     fetchWithTimeout(appleGamesUrl, fetcher),
     fetchWithTimeout(hnUrl, fetcher),
     fetchWithTimeout(ghUrl, fetcher),
+    fetchWithTimeout(hnAiUrl, fetcher),
+    fetchWithTimeout(ghAiUrl, fetcher),
+    fetchWithTimeout(openAlexUrl, fetcher),
+    fetchWithTimeout(arxivUrl, fetcher),
   ]);
 
   let topics: TrendingTopicItem[] = [];
@@ -342,6 +462,38 @@ export async function fetchRegionalTrends(options: {
     githubRisingStatus = ghItems.length > 0 ? "ok" : "empty";
   }
 
+  const aiNews: TrendingWebsiteItem[] = [];
+  if (hnAiRes) {
+    const json = await hnAiRes.json().catch(() => null);
+    const parsedAiHn = parseHackerNewsShowHn(
+      json as Parameters<typeof parseHackerNewsShowHn>[0],
+      10
+    ).map((item) => ({ ...item, source: "Hacker News AI" as const }));
+    aiNews.push(...parsedAiHn);
+  }
+  if (ghAiRes) {
+    const json = await ghAiRes.json().catch(() => null);
+    const parsedAiGh = parseGitHubRisingRepos(
+      json as Parameters<typeof parseGitHubRisingRepos>[0],
+      6
+    ).map((item) => ({ ...item, source: "GitHub AI" as const }));
+    aiNews.push(...parsedAiGh);
+  }
+  const aiNewsStatus: FeedStatus =
+    aiNews.length > 0 ? "ok" : hnAiRes || ghAiRes ? "empty" : "failed";
+
+  const papers: TrendingPaperItem[] = [];
+  if (openAlexRes) {
+    const json = await openAlexRes.json().catch(() => null);
+    papers.push(...parseOpenAlexWorks(json as Parameters<typeof parseOpenAlexWorks>[0], 8));
+  }
+  if (arxivRes) {
+    const xml = await arxivRes.text().catch(() => "");
+    papers.push(...parseArxivAtom(xml, 6));
+  }
+  const academicPapersStatus: FeedStatus =
+    papers.length > 0 ? "ok" : openAlexRes || arxivRes ? "empty" : "failed";
+
   return {
     country: {
       code: market.code,
@@ -359,10 +511,14 @@ export async function fetchRegionalTrends(options: {
       appleGames: appleGamesStatus,
       hackerNews: hackerNewsStatus,
       githubRising: githubRisingStatus,
+      aiNews: aiNewsStatus,
+      academicPapers: academicPapersStatus,
     },
     topics,
     apps,
     games,
     websites: [...hnItems, ...ghItems],
+    aiNews,
+    papers,
   };
 }

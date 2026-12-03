@@ -2313,6 +2313,118 @@ function balanceClassesAndCap(
  * - Class C: World Bank Open Data API v2, National Stats domains (`cbs.nl`, `ons.gov.uk`, `census.gov`, etc.), Localized Wikipedia
  * Metrics and parameters remain identical across all countries.
  */
+/**
+ * Free Live Academic & Scholarly Research (OpenAlex 250M+ peer-reviewed works + arXiv CS/AI preprints).
+ * Provides real citable DOI / arXiv Class C research evidence for university students & researchers
+ * without scraping CAPTCHA-gated Google Scholar directly.
+ */
+async function fetchLiveAcademicResearch(
+  pack: CountryPackSeed,
+  customTopic: string | undefined,
+  queryLogs: ExecutedQueryLog[]
+): Promise<Omit<RawHarvestedItem, "evidenceCode">[]> {
+  const results: Omit<RawHarvestedItem, "evidenceCode">[] = [];
+  const topic = customTopic?.trim();
+  const queryText = topic ? `${topic} ${pack.name}` : `${pack.name} SaaS SME digital workflow`;
+  const openAlexUrl = `https://api.openalex.org/works?search=${encodeURIComponent(
+    queryText
+  )}&sort=cited_by_count:desc&per-page=5&select=id,display_name,publication_year,cited_by_count,doi,primary_location`;
+  const arxivUrl = `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(
+    topic || "software automation compliance"
+  )}&sortBy=submittedDate&sortOrder=descending&max_results=4`;
+
+  const [oaJson, arxivXml] = await Promise.all([
+    fetchJsonWithTimeout<{
+      results?: Array<{
+        id?: string;
+        display_name?: string;
+        publication_year?: number;
+        cited_by_count?: number;
+        doi?: string | null;
+        primary_location?: {
+          landing_page_url?: string | null;
+          source?: { display_name?: string | null } | null;
+        } | null;
+      }>;
+    }>(openAlexUrl, 5000),
+    fetchTextWithTimeout(arxivUrl, 5000),
+  ]);
+
+  let oaCount = 0;
+  for (const w of oaJson?.results ?? []) {
+    const title = w.display_name?.trim();
+    if (!title) continue;
+    const landing = w.primary_location?.landing_page_url;
+    const url =
+      (landing && /^https?:\/\//i.test(landing) ? landing : null) ||
+      (w.doi && /^https?:\/\//i.test(w.doi) ? w.doi : null) ||
+      (w.id && /^https?:\/\//i.test(w.id) ? w.id : null);
+    if (!url) continue;
+    const venue = w.primary_location?.source?.display_name?.trim() || "OpenAlex";
+    const yearStr = w.publication_year ? String(w.publication_year) : new Date().toISOString().slice(0, 4);
+    const cites = typeof w.cited_by_count === "number" ? `${w.cited_by_count} citations` : "peer-reviewed";
+    const excerpt = `[Academic · ${venue} (${yearStr}, ${cites})] ${title}`.slice(0, 420);
+    results.push({
+      platform: "Web / SaaS",
+      evidenceClass: "C",
+      themeSlug: deriveDynamicThemeSlug(excerpt, pack.code, customTopic),
+      sourceUrl: url,
+      domainHost: extractHost(url),
+      publishedDate: `${yearStr}-01-01`,
+      nativeExcerpt: excerpt,
+      englishTranslation: excerpt,
+      hasHardForcingEvent: detectForcingEvent(excerpt),
+    });
+    oaCount++;
+  }
+  queryLogs.push({
+    platform: "Web / SaaS",
+    evidenceClass: "C",
+    queryOrEndpoint: openAlexUrl,
+    targetDomain: "api.openalex.org",
+    resultsCount: oaCount,
+    executedAt: new Date().toISOString(),
+  });
+
+  let arxivCount = 0;
+  if (arxivXml) {
+    const entries = arxivXml.match(/<entry>[\s\S]*?<\/entry>/g) ?? [];
+    for (const entry of entries.slice(0, 4)) {
+      const titleRaw = entry.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "";
+      const title = decodeHtmlOrXmlEntities(titleRaw);
+      const idUrl = entry.match(/<id>([\s\S]*?)<\/id>/)?.[1]?.trim() ?? "";
+      const pubRaw = entry.match(/<published>([\s\S]*?)<\/published>/)?.[1] ?? "";
+      if (!title || !/^https?:\/\//i.test(idUrl)) continue;
+      const pubDate = /^\d{4}-\d{2}-\d{2}/.test(pubRaw)
+        ? pubRaw.slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+      const excerpt = `[Academic · arXiv Preprint (${pubDate})] ${title}`.slice(0, 420);
+      results.push({
+        platform: "Web / SaaS",
+        evidenceClass: "C",
+        themeSlug: deriveDynamicThemeSlug(excerpt, pack.code, customTopic),
+        sourceUrl: idUrl,
+        domainHost: "arxiv.org",
+        publishedDate: pubDate,
+        nativeExcerpt: excerpt,
+        englishTranslation: excerpt,
+        hasHardForcingEvent: detectForcingEvent(excerpt),
+      });
+      arxivCount++;
+    }
+  }
+  queryLogs.push({
+    platform: "Web / SaaS",
+    evidenceClass: "C",
+    queryOrEndpoint: arxivUrl,
+    targetDomain: "export.arxiv.org",
+    resultsCount: arxivCount,
+    executedAt: new Date().toISOString(),
+  });
+
+  return results;
+}
+
 export async function harvestCountryEvidence(options: {
   countryCode: string;
   platforms: TargetPlatform[];
@@ -2340,13 +2452,15 @@ export async function harvestCountryEvidence(options: {
     liveTechForums,
     liveNewsAndGov,
     liveOpenData,
+    liveAcademic,
     livePolicyAndPh,
     liveFrameworkEcosystem,
   } = await runWithFetchSession(fetchSession, async () => {
-    // Wave 1 (~12 subrequests): High-signal Class A, B, C & D core APIs first
-    const [serperRes, openDataRes, newsGovRes, techForumsRes] = await Promise.all([
+    // Wave 1 (~14 subrequests): High-signal Class A, B, C & D core APIs + OpenAlex/arXiv academic papers
+    const [serperRes, openDataRes, academicRes, newsGovRes, techForumsRes] = await Promise.all([
       fetchLiveSerperResults(pack, options.serperApiKey, options.customTopic, selectedPlatforms, queryLogs),
       fetchLiveOpenDataStats(pack, options.customTopic, queryLogs),
+      fetchLiveAcademicResearch(pack, options.customTopic, queryLogs),
       fetchLiveCountryNewsAndGovPortals(pack, options.customTopic, queryLogs),
       fetchLiveTechForums(pack, options.customTopic, selectedPlatforms, queryLogs),
     ]);
@@ -2378,6 +2492,7 @@ export async function harvestCountryEvidence(options: {
       liveTechForums: techForumsRes,
       liveNewsAndGov: newsGovRes,
       liveOpenData: openDataRes,
+      liveAcademic: academicRes,
       livePolicyAndPh: policyRes,
       liveFrameworkEcosystem: frameworkRes,
     };
@@ -2397,6 +2512,7 @@ export async function harvestCountryEvidence(options: {
       ...liveTechForums.ghItems,
       ...liveNewsAndGov,
       ...liveOpenData,
+      ...liveAcademic,
       ...livePolicyAndPh,
     ],
     selectedPlatforms,
