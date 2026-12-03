@@ -33,6 +33,7 @@ function buildValidateHref(countryCode: string, topic: string): string {
 export default function TrendingPage() {
   const [selectedCountry, setSelectedCountry] = useState<string>("");
   const [activeTab, setActiveTab] = useState<TrendTab>("topics");
+  const [platformFilter, setPlatformFilter] = useState<"ALL" | "iOS" | "Android">("ALL");
   const [data, setData] = useState<RegionalTrendsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -248,71 +249,114 @@ export default function TrendingPage() {
             </div>
           )}
 
-          {/* TAB 2 & 3: TOP APPS & TOP GAMES */}
+          {/* TAB 5 & 6: TOP APPS & TOP GAMES (iOS + ANDROID) */}
           {(activeTab === "apps" || activeTab === "games") && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {((activeTab === "apps" ? data?.apps : data?.games) ?? []).length === 0 ? (
-                <Card className="sm:col-span-2 lg:col-span-3">
-                  <CardContent className="p-6 text-xs text-slate-600">
-                    No live Apple App Store chart items returned for {data?.country.name ?? activeCountryCode} right now.
-                  </CardContent>
-                </Card>
-              ) : (
-                (activeTab === "apps" ? data!.apps : data!.games).map((app) => (
-                  <Card key={app.id} className="flex flex-col justify-between">
-                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
-                      <div className="flex items-start gap-3">
-                        {app.iconUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={app.iconUrl}
-                            alt=""
-                            width={48}
-                            height={48}
-                            className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 font-mono text-xs font-bold text-slate-500">
-                            #{app.rank}
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] font-bold text-slate-400">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+                  {(["ALL", "iOS", "Android"] as const).map((plat) => (
+                    <button
+                      key={plat}
+                      type="button"
+                      aria-pressed={platformFilter === plat}
+                      onClick={() => setPlatformFilter(plat)}
+                      className={`min-h-[36px] rounded-md px-3 font-semibold transition ${
+                        platformFilter === plat
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      {plat === "ALL" ? "All (iOS + Android)" : plat}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs text-slate-500">
+                  Live Apple App Store + Google Play charts ({data?.country.name ?? activeCountryCode} / Global)
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {(() => {
+                  const sourceList = (activeTab === "apps" ? data?.apps : data?.games) ?? [];
+                  const filtered =
+                    platformFilter === "ALL"
+                      ? sourceList
+                      : sourceList.filter((a) => a.platform === platformFilter);
+                  if (filtered.length === 0) {
+                    return (
+                      <Card className="sm:col-span-2 lg:col-span-3">
+                        <CardContent className="p-6 text-xs text-slate-600">
+                          No live {platformFilter === "ALL" ? "iOS or Android" : platformFilter} chart items returned right now.
+                        </CardContent>
+                      </Card>
+                    );
+                  }
+                  return filtered.map((app) => (
+                    <Card key={app.id} className="flex flex-col justify-between">
+                      <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                        <div className="flex items-start gap-3">
+                          {app.iconUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={app.iconUrl}
+                              alt=""
+                              width={48}
+                              height={48}
+                              className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 font-mono text-xs font-bold text-slate-500">
                               #{app.rank}
-                            </span>
-                            <Badge variant="outline" className="text-[10px]">
-                              {app.category}
-                            </Badge>
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[10px] font-bold text-slate-400">
+                                #{app.rank}
+                              </span>
+                              <Badge
+                                variant={app.platform === "iOS" ? "secondary" : "outline"}
+                                className="text-[10px]"
+                              >
+                                {app.platform}
+                              </Badge>
+                              {app.rating && (
+                                <span className="font-mono text-[10px] font-semibold text-amber-700">
+                                  {app.rating}
+                                </span>
+                              )}
+                            </div>
+                            <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">
+                              {app.name}
+                            </h2>
+                            <p className="truncate text-xs text-slate-500">
+                              {app.developer} · {app.category}
+                            </p>
                           </div>
-                          <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">
-                            {app.name}
-                          </h2>
-                          <p className="truncate text-xs text-slate-500">{app.developer}</p>
                         </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <a
-                          href={app.storeUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
-                        >
-                          <span>App Store</span>
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        </a>
-                        <Link
-                          href={buildValidateHref(activeCountryCode, `${app.name} alternative`)}
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
-                        >
-                          <span>Validate niche</span>
-                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                        </Link>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))
-              )}
+                        <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                          <a
+                            href={app.storeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
+                          >
+                            <span>{app.source}</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                          <Link
+                            href={buildValidateHref(activeCountryCode, `${app.name} alternative`)}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                          >
+                            <span>Validate niche</span>
+                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ));
+                })()}
+              </div>
             </div>
           )}
 

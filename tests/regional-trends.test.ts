@@ -2,9 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fetchRegionalTrends,
+  parseAppleChartsHtml,
+  parseAppleMarketingToolsApps,
   parseAppleRssEntries,
   parseArxivAtom,
   parseGitHubRisingRepos,
+  parseGooglePlayStoreHtml,
   parseGoogleTrendsRss,
   parseHackerNewsShowHn,
   parseOpenAlexWorks,
@@ -159,4 +162,70 @@ test("OpenAlex and arXiv parsers extract papers with Google Scholar links, and F
     countryIso2: "NL",
   });
   assert.ok(links.some((l) => l.id === "google_scholar" && l.url.includes("scholar.google.com")));
+
+  // Apple Marketing Tools JSON + Google Play HTML parsers for iOS & Android
+  const mtApps = parseAppleMarketingToolsApps(
+    {
+      feed: {
+        results: [
+          {
+            id: "123",
+            name: "Notion",
+            artistName: "Notion Labs",
+            artworkUrl100: "https://is1-ssl.mzstatic.com/icon.png",
+            url: "https://apps.apple.com/us/app/notion/id123",
+          },
+        ],
+      },
+    },
+    "app"
+  );
+  assert.equal(mtApps.length, 1);
+  assert.equal(mtApps[0].platform, "iOS");
+
+  const playGames = parseGooglePlayStoreHtml(
+    `<a href="/store/apps/details?id=com.scopely.monopolygo"><img src="https://play-lh.googleusercontent.com/abc=s256" alt="Icon image MONOPOLY GO!" /><div title="MONOPOLY GO!"><div class="Epkrse ">MONOPOLY GO!</div></div><div aria-label="Rated 4.6 stars out of five stars">4.6</div></a>`,
+    "game"
+  );
+  assert.equal(playGames.length, 1);
+  assert.equal(playGames[0].platform, "Android");
+  assert.equal(playGames[0].name, "MONOPOLY GO!");
+  assert.equal(playGames[0].rating, "4.6★");
+
+  const appleChartGames = parseAppleChartsHtml(
+    `<script type="application/json" id="serialized-server-data">${JSON.stringify({
+      data: [
+        {
+          data: {
+            segments: [
+              {
+                chart: "top-free",
+                shelves: [
+                  {
+                    items: [
+                      {
+                        title: "Tidy Room!",
+                        adamId: "6831317859",
+                        subtitle: "Puzzle",
+                        developerName: "Play Studio",
+                        rating: 4.8,
+                        icon: { template: "https://is1-ssl.mzstatic.com/img/{w}x{h}{c}.{f}" },
+                        clickAction: { pageUrl: "https://apps.apple.com/us/app/tidy-room/id6831317859" },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    })}</script>`,
+    "game"
+  );
+  assert.equal(appleChartGames.length, 1);
+  assert.equal(appleChartGames[0].platform, "iOS");
+  assert.equal(appleChartGames[0].name, "Tidy Room!");
+  assert.equal(appleChartGames[0].rating, "4.8★");
+  assert.equal(appleChartGames[0].iconUrl, "https://is1-ssl.mzstatic.com/img/128x128bb.jpg");
 });

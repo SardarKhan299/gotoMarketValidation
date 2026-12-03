@@ -24,8 +24,10 @@ export interface TrendingAppItem {
   iconUrl: string | null;
   storeUrl: string;
   price: string;
+  rating?: string | null;
+  platform: "iOS" | "Android";
   kind: "app" | "game";
-  source: "Apple App Store";
+  source: "Apple App Store" | "Google Play" | "F-Droid";
 }
 
 export interface TrendingWebsiteItem {
@@ -82,8 +84,10 @@ export interface RegionalTrendsResponse {
 }
 
 const REQUEST_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (compatible; GTMValidationEngine/2.0; Regional Trends)",
-  Accept: "application/json, application/xml, text/xml, */*;q=0.8",
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  Accept: "application/json, application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
 };
 
 function decodeXmlEntities(raw: string): string {
@@ -183,7 +187,7 @@ export function parseAppleRssEntries(
     const storeUrl = /^https:\/\//i.test(rawUrl) ? rawUrl : "https://apps.apple.com/";
 
     out.push({
-      id: `${kind}_${e.id?.attributes?.["im:id"] ?? i + 1}`,
+      id: `ios_${kind}_${e.id?.attributes?.["im:id"] ?? i + 1}`,
       rank: out.length + 1,
       name,
       developer,
@@ -191,8 +195,201 @@ export function parseAppleRssEntries(
       iconUrl,
       storeUrl,
       price: e["im:price"]?.label?.trim() || "Free",
+      platform: "iOS",
       kind,
       source: "Apple App Store",
+    });
+  }
+  return out;
+}
+
+export function parseAppleMarketingToolsApps(
+  json: {
+    feed?: {
+      results?: Array<{
+        id?: string;
+        name?: string;
+        artistName?: string;
+        artworkUrl100?: string;
+        url?: string;
+        genres?: Array<{ name?: string }>;
+      }>;
+    };
+  } | null | undefined,
+  kind: "app" | "game",
+  limit = 10
+): TrendingAppItem[] {
+  const results = Array.isArray(json?.feed?.results) ? json!.feed!.results! : [];
+  const out: TrendingAppItem[] = [];
+  for (let i = 0; i < results.length && out.length < limit; i++) {
+    const r = results[i];
+    const name = r.name?.trim();
+    if (!name) continue;
+    const storeUrl = r.url && /^https:\/\//i.test(r.url) ? r.url : "https://apps.apple.com/";
+    const iconUrl =
+      r.artworkUrl100 && /^https:\/\//i.test(r.artworkUrl100) ? r.artworkUrl100 : null;
+    const category =
+      r.genres?.[0]?.name?.trim() || (kind === "game" ? "Games" : "Top Free App");
+    out.push({
+      id: `ios_mt_${kind}_${r.id ?? i + 1}`,
+      rank: out.length + 1,
+      name,
+      developer: r.artistName?.trim() || "Apple App Store",
+      category,
+      iconUrl,
+      storeUrl,
+      price: "Free",
+      platform: "iOS",
+      kind,
+      source: "Apple App Store",
+    });
+  }
+  return out;
+}
+
+export function parseAppleChartsHtml(
+  html: string,
+  kind: "app" | "game",
+  limit = 10
+): TrendingAppItem[] {
+  const match = html.match(/<script[^>]*id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match?.[1]) return [];
+  try {
+    const parsed = JSON.parse(match[1]) as {
+      data?: Array<{
+        data?: {
+          segments?: Array<{
+            chart?: string;
+            shelves?: Array<{
+              items?: Array<{
+                title?: string;
+                adamId?: string;
+                subtitle?: string;
+                developerName?: string;
+                rating?: number;
+                icon?: { template?: string };
+                clickAction?: { pageUrl?: string };
+              }>;
+            }>;
+          }>;
+        };
+      }>;
+    };
+    const segments = parsed?.data?.[0]?.data?.segments ?? [];
+    const topFree = segments.find((s) => s.chart === "top-free") ?? segments[0];
+    const items = topFree?.shelves?.[0]?.items ?? [];
+    const out: TrendingAppItem[] = [];
+    for (let i = 0; i < items.length && out.length < limit; i++) {
+      const item = items[i];
+      const name = item.title?.trim();
+      if (!name) continue;
+      const rawTemplate = item.icon?.template;
+      const iconUrl =
+        rawTemplate && /^https:\/\//i.test(rawTemplate)
+          ? rawTemplate
+              .replace("{w}", "128")
+              .replace("{h}", "128")
+              .replace("{c}", "bb")
+              .replace("{f}", "jpg")
+          : null;
+      const storeUrl =
+        item.clickAction?.pageUrl && /^https:\/\//i.test(item.clickAction.pageUrl)
+          ? item.clickAction.pageUrl
+          : item.adamId
+            ? `https://apps.apple.com/app/id${encodeURIComponent(item.adamId)}`
+            : "https://apps.apple.com/";
+      out.push({
+        id: `ios_chart_${kind}_${item.adamId ?? i + 1}`,
+        rank: out.length + 1,
+        name,
+        developer: item.developerName?.trim() || "Apple App Store",
+        category: item.subtitle?.trim() || (kind === "game" ? "Top Free Game" : "Top Free App"),
+        iconUrl,
+        storeUrl,
+        price: "Free",
+        rating: typeof item.rating === "number" && item.rating > 0 ? `${item.rating.toFixed(1)}★` : null,
+        platform: "iOS",
+        kind,
+        source: "Apple App Store",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function parseGooglePlayStoreHtml(
+  html: string,
+  kind: "app" | "game",
+  limit = 10
+): TrendingAppItem[] {
+  const out: TrendingAppItem[] = [];
+  const seenIds = new Set<string>();
+  const linkRegex = /href="\/store\/apps\/details\?id=([a-zA-Z0-9._]+)"[^>]*>([\s\S]{0,1600}?)<\/a>/g;
+
+  for (const match of html.matchAll(linkRegex)) {
+    if (out.length >= limit) break;
+    const pkgId = match[1];
+    if (!pkgId || seenIds.has(pkgId)) continue;
+    const snippet = match[2] ?? "";
+
+    const titleMatch =
+      snippet.match(/<div[^>]*title="([^"]{2,90})"/) ||
+      snippet.match(/<div[^>]*class="[^"]*Epkrse[^"]*"[^>]*>([^<]{2,90})<\/div>/) ||
+      snippet.match(/<span[^>]*class="[^"]*DdYX5[^"]*"[^>]*>([^<]{2,90})<\/span>/) ||
+      snippet.match(/alt="Icon image ([^"]{2,90})"/);
+    const name = titleMatch ? decodeXmlEntities(titleMatch[1]) : "";
+    if (!name || name.length < 2) continue;
+
+    seenIds.add(pkgId);
+    const iconMatch = snippet.match(/<img[^>]+src="(https:\/\/play-lh\.googleusercontent\.com\/[^"]+)"/);
+    const ratingMatch = snippet.match(/aria-label="Rated ([0-9.]+) stars/i);
+    const devMatch = snippet.match(/<span[^>]*class="[^"]*wMUdtb[^"]*"[^>]*>([^<]{2,60})<\/span>/);
+
+    out.push({
+      id: `android_${kind}_${pkgId}`,
+      rank: out.length + 1,
+      name,
+      developer: devMatch ? decodeXmlEntities(devMatch[1]) : "Google Play",
+      category: kind === "game" ? "Top Game" : "Top App",
+      iconUrl: iconMatch ? iconMatch[1] : null,
+      storeUrl: `https://play.google.com/store/apps/details?id=${encodeURIComponent(pkgId)}`,
+      price: "Free",
+      rating: ratingMatch ? `${ratingMatch[1]}★` : null,
+      platform: "Android",
+      kind,
+      source: "Google Play",
+    });
+  }
+  return out;
+}
+
+export function parseFdroidFallbackApps(
+  json: {
+    apps?: Array<{ name?: string; summary?: string; icon?: string; url?: string }>;
+  } | null | undefined,
+  kind: "app" | "game",
+  limit = 6
+): TrendingAppItem[] {
+  const apps = Array.isArray(json?.apps) ? json!.apps! : [];
+  const out: TrendingAppItem[] = [];
+  for (let i = 0; i < apps.length && out.length < limit; i++) {
+    const a = apps[i];
+    const name = a.name?.trim();
+    if (!name) continue;
+    out.push({
+      id: `fdroid_${kind}_${i + 1}`,
+      rank: out.length + 1,
+      name,
+      developer: (a.summary || "F-Droid Open Source").slice(0, 60),
+      category: kind === "game" ? "Android Game" : "Android App",
+      iconUrl: a.icon && /^https:\/\//i.test(a.icon) ? a.icon : null,
+      storeUrl: a.url && /^https?:\/\//i.test(a.url) ? a.url : "https://f-droid.org/",
+      price: "Free",
+      platform: "Android",
+      kind,
+      source: "F-Droid",
     });
   }
   return out;
@@ -388,8 +585,12 @@ export async function fetchRegionalTrends(options: {
   const twoWeeksAgo = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
 
   const trendsUrl = `https://trends.google.com/trending/rss?geo=${encodeURIComponent(isoUpper)}`;
-  const appleAppsUrl = `https://itunes.apple.com/${encodeURIComponent(storeCc)}/rss/topfreeapplications/limit=12/json`;
-  const appleGamesUrl = `https://itunes.apple.com/${encodeURIComponent(storeCc)}/rss/topfreeapplications/limit=12/genre=6014/json`;
+  // iOS: Official Apple Marketing Tools CDN + Apple App Store Top Charts (genre 6014 = Games, 36 = Apps)
+  const appleMtAppsUrl = `https://rss.marketingtools.apple.com/api/v2/${encodeURIComponent(storeCc)}/apps/top-free/10/apps.json`;
+  const appleChartsGamesUrl = `https://apps.apple.com/${encodeURIComponent(storeCc)}/iphone/charts/6014`;
+  // Android: Live Google Play Store top apps & top games (with F-Droid fallback)
+  const playAppsUrl = `https://play.google.com/store/apps?gl=${encodeURIComponent(isoUpper)}&hl=en`;
+  const playGamesUrl = `https://play.google.com/store/games?gl=${encodeURIComponent(isoUpper)}&hl=en`;
   const hnUrl = "https://hn.algolia.com/api/v1/search?tags=show_hn&hitsPerPage=10";
   const ghUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(`created:>${twoWeeksAgo} stars:>50`)}&sort=stars&order=desc&per_page=8`;
   const hnAiUrl =
@@ -402,8 +603,10 @@ export async function fetchRegionalTrends(options: {
 
   const [
     trendsRes,
-    appsRes,
-    gamesRes,
+    appleAppsRes,
+    appleGamesRes,
+    playAppsRes,
+    playGamesRes,
     hnRes,
     ghRes,
     hnAiRes,
@@ -412,8 +615,10 @@ export async function fetchRegionalTrends(options: {
     arxivRes,
   ] = await Promise.all([
     fetchWithTimeout(trendsUrl, fetcher),
-    fetchWithTimeout(appleAppsUrl, fetcher),
-    fetchWithTimeout(appleGamesUrl, fetcher),
+    fetchWithTimeout(appleMtAppsUrl, fetcher, 6500),
+    fetchWithTimeout(appleChartsGamesUrl, fetcher, 6500),
+    fetchWithTimeout(playAppsUrl, fetcher, 6500),
+    fetchWithTimeout(playGamesUrl, fetcher, 6500),
     fetchWithTimeout(hnUrl, fetcher),
     fetchWithTimeout(ghUrl, fetcher),
     fetchWithTimeout(hnAiUrl, fetcher),
@@ -430,21 +635,108 @@ export async function fetchRegionalTrends(options: {
     googleTrendsStatus = topics.length > 0 ? "ok" : "empty";
   }
 
-  let apps: TrendingAppItem[] = [];
-  let appleAppsStatus: FeedStatus = "failed";
-  if (appsRes) {
-    const json = (await appsRes.json().catch(() => null)) as { feed?: { entry?: AppleRssEntry[] } } | null;
-    apps = parseAppleRssEntries(json, "app", 12);
-    appleAppsStatus = apps.length > 0 ? "ok" : "empty";
+  let iosApps: TrendingAppItem[] = [];
+  if (appleAppsRes) {
+    const json = await appleAppsRes.json().catch(() => null);
+    iosApps = parseAppleMarketingToolsApps(
+      json as Parameters<typeof parseAppleMarketingToolsApps>[0],
+      "app",
+      10
+    );
+  }
+  // Fallback to Apple App Store Top Charts HTML (regional then global US)
+  if (iosApps.length === 0) {
+    const fallbackUrl = `https://apps.apple.com/${encodeURIComponent(storeCc)}/iphone/charts/36`;
+    const fallbackRes = await fetchWithTimeout(fallbackUrl, fetcher, 6500);
+    if (fallbackRes) {
+      const html = await fallbackRes.text().catch(() => "");
+      iosApps = parseAppleChartsHtml(html, "app", 10);
+    }
+  }
+  if (iosApps.length === 0 && storeCc !== "us") {
+    const globalAppleApps = await fetchWithTimeout(
+      "https://apps.apple.com/us/iphone/charts/36",
+      fetcher,
+      6500
+    );
+    if (globalAppleApps) {
+      const html = await globalAppleApps.text().catch(() => "");
+      iosApps = parseAppleChartsHtml(html, "app", 10);
+    }
   }
 
-  let games: TrendingAppItem[] = [];
-  let appleGamesStatus: FeedStatus = "failed";
-  if (gamesRes) {
-    const json = (await gamesRes.json().catch(() => null)) as { feed?: { entry?: AppleRssEntry[] } } | null;
-    games = parseAppleRssEntries(json, "game", 12);
-    appleGamesStatus = games.length > 0 ? "ok" : "empty";
+  let iosGames: TrendingAppItem[] = [];
+  if (appleGamesRes) {
+    const html = await appleGamesRes.text().catch(() => "");
+    iosGames = parseAppleChartsHtml(html, "game", 10);
   }
+  if (iosGames.length === 0 && storeCc !== "us") {
+    const globalAppleGames = await fetchWithTimeout(
+      "https://apps.apple.com/us/iphone/charts/6014",
+      fetcher,
+      6500
+    );
+    if (globalAppleGames) {
+      const html = await globalAppleGames.text().catch(() => "");
+      iosGames = parseAppleChartsHtml(html, "game", 10);
+    }
+  }
+
+  let androidApps: TrendingAppItem[] = [];
+  if (playAppsRes) {
+    const html = await playAppsRes.text().catch(() => "");
+    androidApps = parseGooglePlayStoreHtml(html, "app", 10);
+  }
+  if (androidApps.length === 0) {
+    const fdroidRes = await fetchWithTimeout(
+      "https://search.f-droid.org/api/search_apps?q=productivity",
+      fetcher
+    );
+    if (fdroidRes) {
+      const json = await fdroidRes.json().catch(() => null);
+      androidApps = parseFdroidFallbackApps(
+        json as Parameters<typeof parseFdroidFallbackApps>[0],
+        "app",
+        8
+      );
+    }
+  }
+
+  let androidGames: TrendingAppItem[] = [];
+  if (playGamesRes) {
+    const html = await playGamesRes.text().catch(() => "");
+    androidGames = parseGooglePlayStoreHtml(html, "game", 10);
+  }
+  if (androidGames.length === 0) {
+    const fdroidGamesRes = await fetchWithTimeout(
+      "https://search.f-droid.org/api/search_apps?q=game",
+      fetcher
+    );
+    if (fdroidGamesRes) {
+      const json = await fdroidGamesRes.json().catch(() => null);
+      androidGames = parseFdroidFallbackApps(
+        json as Parameters<typeof parseFdroidFallbackApps>[0],
+        "game",
+        8
+      );
+    }
+  }
+
+  // Interleave iOS & Android cleanly so both platforms appear prominently at the top
+  const interleave = (a: TrendingAppItem[], b: TrendingAppItem[]): TrendingAppItem[] => {
+    const merged: TrendingAppItem[] = [];
+    const maxLen = Math.max(a.length, b.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (a[i]) merged.push(a[i]);
+      if (b[i]) merged.push(b[i]);
+    }
+    return merged;
+  };
+
+  const apps = interleave(iosApps, androidApps);
+  const games = interleave(iosGames, androidGames);
+  const appleAppsStatus: FeedStatus = apps.length > 0 ? "ok" : "failed";
+  const appleGamesStatus: FeedStatus = games.length > 0 ? "ok" : "failed";
 
   let hnItems: TrendingWebsiteItem[] = [];
   let hackerNewsStatus: FeedStatus = "failed";
