@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  fetchRegionalTrends,
+  parseAppleRssEntries,
+  parseGitHubRisingRepos,
+  parseGoogleTrendsRss,
+  parseHackerNewsShowHn,
+  resolveCountryFromIsoOrCode,
+} from "@/lib/trending/regionalTrends";
+import { MARKET_CAPABILITY_BY_CODE } from "@/lib/capabilities/markets";
+import { GET as getTrendingRoute } from "@/app/api/trending/route";
+
+test("resolveCountryFromIsoOrCode maps ISO2 and market codes accurately (including GB -> UK)", () => {
+  assert.equal(resolveCountryFromIsoOrCode("gb")?.code, "UK");
+  assert.equal(resolveCountryFromIsoOrCode("PK")?.code, "PK");
+  assert.equal(resolveCountryFromIsoOrCode("nl")?.code, "NL");
+  assert.equal(resolveCountryFromIsoOrCode("ZZZ"), null);
+});
+
+test("Regional trends parsers extract Google Trends RSS, Apple Apps/Games, Show HN, and GitHub Rising cleanly", () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><rss><channel>
+    <item>
+      <title>AI Invoice Tool</title>
+      <ht:approx_traffic>50,000+</ht:approx_traffic>
+      <pubDate>Thu, 03 Dec 2026 09:00:00 +0000</pubDate>
+      <ht:news_item_title>Small businesses adopt AI invoicing</ht:news_item_title>
+      <ht:news_item_url>https://example.com/news/1</ht:news_item_url>
+      <ht:news_item_source>TechNews</ht:news_item_source>
+    </item>
+  </channel></rss>`;
+  const topics = parseGoogleTrendsRss(xml, "NL");
+  assert.equal(topics.length, 1);
+  assert.equal(topics[0].title, "AI Invoice Tool");
+  assert.equal(topics[0].approxTraffic, "50,000+");
+  assert.equal(topics[0].url, "https://example.com/news/1");
+
+  const apps = parseAppleRssEntries(
+    {
+      feed: {
+        entry: [
+          {
+            id: { label: "https://apps.apple.com/nl/app/id123", attributes: { "im:id": "123" } },
+            "im:name": { label: "BudgetBuddy" },
+            "im:artist": { label: "Indie Labs" },
+            "im:image": [{ label: "https://is1-ssl.mzstatic.com/icon.png" }],
+            "im:price": { label: "Free" },
+            category: { attributes: { label: "Finance" } },
+          },
+        ],
+      },
+    },
+    "app"
+  );
+  assert.equal(apps.length, 1);
+  assert.equal(apps[0].name, "BudgetBuddy");
+  assert.equal(apps[0].kind, "app");
+
+  const hn = parseHackerNewsShowHn({
+    hits: [
+      {
+        objectID: "42",
+        title: "Show HN: Fast SQLite Studio",
+        url: "https://sqlitestudio.dev",
+        points: 185,
+        num_comments: 34,
+      },
+    ],
+  });
+  assert.equal(hn.length, 1);
+  assert.equal(hn[0].title, "Fast SQLite Studio");
+  assert.equal(hn[0].metricLabel, "185 pts");
+
+  const gh = parseGitHubRisingRepos({
+    items: [
+      {
+        id: 1,
+        full_name: "acme/open-crm",
+        description: "Lightweight open-source CRM",
+        html_url: "https://github.com/acme/open-crm",
+        stargazers_count: 1420,
+      },
+    ],
+  });
+  assert.equal(gh.length, 1);
+  assert.equal(gh[0].metricLabel, "★ 1,420");
+});
+
+test("fetchRegionalTrends isolates partial upstream failures without crashing", async () => {
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("trends.google.com")) {
+      return new Response("Rate limited", { status: 503 });
+    }
+    if (url.includes("hn.algolia.com")) {
+      return new Response(
+        JSON.stringify({
+          hits: [{ objectID: "1", title: "Show HN: TaxPilot", url: "https://taxpilot.app", points: 90, num_comments: 12 }],
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ feed: { entry: [] }, items: [] }), { status: 200 });
+  }) as typeof fetch;
+
+  const res = await fetchRegionalTrends({
+    market: MARKET_CAPABILITY_BY_CODE.PK,
+    detectedFromHeader: true,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res.country.code, "PK");
+  assert.equal(res.detectedFromHeader, true);
+  assert.equal(res.sourceStatus.googleTrends, "failed");
+  assert.equal(res.sourceStatus.hackerNews, "ok");
+  assert.equal(res.websites.length, 1);
+});
+
+test("GET /api/trending rejects unsupported country codes with HTTP 400", async () => {
+  const badRes = await getTrendingRoute(
+    new Request("http://localhost/api/trending?country=ZZZ")
+  );
+  assert.equal(badRes.status, 400);
+});

@@ -163,6 +163,12 @@ export function GET() {
               "Persist manual verification figures and optionally refresh live iTunes Search API + proxy signals",
           },
         },
+        "/api/trending": {
+          get: {
+            summary:
+              "Live regional trending topics (Google Trends RSS), top apps & games (Apple App Store RSS), and rising websites/SaaS (Show HN & GitHub)",
+          },
+        },
       },
     },
     {

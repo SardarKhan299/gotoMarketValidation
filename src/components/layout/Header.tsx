@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FolderKanban, Globe2, Plus, type LucideIcon } from "lucide-react";
+import { BarChart3, Flame, FolderKanban, Globe2, Plus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
@@ -11,6 +11,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon; matches?: string
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "New Scan", icon: Plus },
+  { href: "/trending", label: "Trending", icon: Flame },
   { href: "/scans", label: "Saved Scans", icon: FolderKanban, matches: ["/results"] },
   { href: "/markets", label: "Markets", icon: Globe2 },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },

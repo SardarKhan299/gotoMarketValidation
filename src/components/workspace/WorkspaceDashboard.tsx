@@ -22,6 +22,7 @@ interface WorkspaceDashboardProps {
   initialWorkspaceId: string;
   initialRole: WorkspaceRole;
   initialCountryCode?: string;
+  initialTopic?: string;
   totalSupportedMarkets: number;
 }
 
@@ -30,6 +31,7 @@ export function WorkspaceDashboard({
   initialWorkspaceId,
   initialRole,
   initialCountryCode,
+  initialTopic,
   totalSupportedMarkets,
 }: WorkspaceDashboardProps) {
 
@@ -43,7 +45,7 @@ export function WorkspaceDashboard({
       ? initialCountryCode.toUpperCase()
       : "US";
   const [wizardStep, setWizardStep] = useState<WizardStep>(
-    initialCountryCode ? 2 : 1
+    initialTopic ? 1 : initialCountryCode ? 2 : 1
   );
   const [selectedCountries, setSelectedCountries] = useState<string[]>([
     defaultCountry,
@@ -54,7 +56,7 @@ export function WorkspaceDashboard({
     "Android",
     "iOS",
   ]);
-  const [customTopic, setCustomTopic] = useState("");
+  const [customTopic, setCustomTopic] = useState(initialTopic ?? "");
   const [targetCustomer, setTargetCustomer] = useState("");
   const [objective, setObjective] = useState("");
   const [confirmedScope, setConfirmedScope] = useState(false);

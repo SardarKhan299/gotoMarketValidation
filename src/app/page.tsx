@@ -13,6 +13,8 @@ export default async function HomePage({
   const resolvedSearch = await searchParams;
   const rawCountry = resolvedSearch.country;
   const countryParam = (Array.isArray(rawCountry) ? rawCountry[0] : rawCountry)?.trim().toUpperCase();
+  const rawTopic = resolvedSearch.topic;
+  const topicParam = (Array.isArray(rawTopic) ? rawTopic[0] : rawTopic)?.trim().slice(0, 120) || undefined;
 
   const { workspaceId, role, jobs: initialJobs } = await loadWorkspaceData();
 
@@ -35,6 +37,7 @@ export default async function HomePage({
         initialWorkspaceId={workspaceId}
         initialRole={role}
         initialCountryCode={validatedCountryParam}
+        initialTopic={topicParam}
         totalSupportedMarkets={TOTAL_SUPPORTED_MARKETS}
       />
     </div>

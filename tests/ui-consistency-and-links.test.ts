@@ -35,6 +35,7 @@ function readResultsUi(): string {
 test("All internal static routes and public discovery links resolve to real App Router / public targets", () => {
   const validStaticPaths = new Set([
     "/",
+    "/trending",
     "/scans",
     "/markets",
     "/analytics",
