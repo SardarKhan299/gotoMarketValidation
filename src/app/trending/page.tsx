@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   Cpu,
@@ -12,18 +13,24 @@ import {
   Globe,
   Loader2,
   MapPin,
+  MessageSquareWarning,
   RefreshCw,
+  SearchX,
   Smartphone,
+  TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import { ALL_CAPABILITY_MARKETS } from "@/lib/capabilities/markets";
 import type { RegionalTrendsResponse } from "@/lib/trending/regionalTrends";
+import type { WorstSignalsResponse } from "@/lib/trending/worstSignals";
 import { setActiveAnalyticsSection, trackAppEvent } from "@/components/AnalyticsTracker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
+type ViewMode = "top" | "worst";
 type TrendTab = "topics" | "ai" | "papers" | "websites" | "apps" | "games";
+type WorstTab = "worstReviews" | "worstApps" | "worstWebIdeas" | "lowSearchKeywords";
 
 function buildValidateHref(countryCode: string, topic: string): string {
   const clean = topic.trim().slice(0, 110);
@@ -32,11 +39,16 @@ function buildValidateHref(countryCode: string, topic: string): string {
 
 export default function TrendingPage() {
   const [selectedCountry, setSelectedCountry] = useState<string>("");
+  const [viewMode, setViewMode] = useState<ViewMode>("top");
   const [activeTab, setActiveTab] = useState<TrendTab>("topics");
+  const [activeWorstTab, setActiveWorstTab] = useState<WorstTab>("worstReviews");
   const [platformFilter, setPlatformFilter] = useState<"ALL" | "iOS" | "Android">("ALL");
   const [data, setData] = useState<RegionalTrendsResponse | null>(null);
+  const [worstData, setWorstData] = useState<WorstSignalsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [worstLoading, setWorstLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [worstError, setWorstError] = useState<string | null>(null);
 
   const loadTrends = useCallback(async (countryCode?: string) => {
     setLoading(true);
@@ -57,15 +69,37 @@ export default function TrendingPage() {
     }
   }, []);
 
+  const loadWorstSignals = useCallback(async (countryCode?: string) => {
+    setWorstLoading(true);
+    setWorstError(null);
+    try {
+      const qs = countryCode ? `?country=${encodeURIComponent(countryCode)}` : "";
+      const res = await fetch(`/api/trending/worst${qs}`);
+      const json = (await res.json()) as WorstSignalsResponse & { error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to load worst & gap signals");
+      setWorstData(json);
+    } catch (e) {
+      setWorstError(e instanceof Error ? e.message : "Failed to load worst & gap signals");
+    } finally {
+      setWorstLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadTrends();
   }, [loadTrends]);
 
   useEffect(() => {
-    const sec = `trending_${activeTab}`;
+    if (viewMode === "worst" && !worstData && !worstLoading) {
+      void loadWorstSignals(selectedCountry || undefined);
+    }
+  }, [viewMode, worstData, worstLoading, selectedCountry, loadWorstSignals]);
+
+  useEffect(() => {
+    const sec = viewMode === "top" ? `trending_${activeTab}` : `trending_worst_${activeWorstTab}`;
     setActiveAnalyticsSection(sec);
     void trackAppEvent({ route: "/trending", section: sec, eventType: "tab_switch" });
-  }, [activeTab]);
+  }, [viewMode, activeTab, activeWorstTab]);
 
   const activeCountryCode = data?.country.code || selectedCountry || "US";
 
@@ -76,6 +110,13 @@ export default function TrendingPage() {
     { id: "websites", label: "Websites & SaaS", count: data?.websites.length ?? 0, icon: Globe },
     { id: "apps", label: "Top Apps", count: data?.apps.length ?? 0, icon: Smartphone },
     { id: "games", label: "Top Games", count: data?.games.length ?? 0, icon: Gamepad2 },
+  ];
+
+  const worstTabs: Array<{ id: WorstTab; label: string; count: number; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: "worstReviews", label: "1★–2★ App Reviews", count: worstData?.worstReviews.length ?? 0, icon: MessageSquareWarning },
+    { id: "worstApps", label: "Worst / Low-Rated Apps", count: worstData?.worstApps.length ?? 0, icon: AlertTriangle },
+    { id: "worstWebIdeas", label: "Worst Web & SaaS Ideas", count: worstData?.worstWebIdeas.length ?? 0, icon: TrendingDown },
+    { id: "lowSearchKeywords", label: "Low-Search Keywords", count: worstData?.lowSearchKeywords.length ?? 0, icon: SearchX },
   ];
 
   return (
@@ -117,6 +158,11 @@ export default function TrendingPage() {
               const code = e.target.value;
               setSelectedCountry(code);
               void loadTrends(code);
+              if (viewMode === "worst") {
+                void loadWorstSignals(code);
+              } else {
+                setWorstData(null);
+              }
             }}
             className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-blue-700 focus:outline-none"
           >
@@ -130,66 +176,158 @@ export default function TrendingPage() {
           <Button
             type="button"
             variant="outline"
-            disabled={loading}
-            onClick={() => void loadTrends(selectedCountry || undefined)}
+            disabled={loading || worstLoading}
+            onClick={() => {
+              if (viewMode === "top") {
+                void loadTrends(selectedCountry || undefined);
+              } else {
+                void loadWorstSignals(selectedCountry || undefined);
+              }
+            }}
             className="min-h-[44px] gap-1.5 text-xs"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading || worstLoading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
             Refresh
           </Button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div
-        role="tablist"
-        aria-label="Trending categories"
-        className="flex flex-wrap gap-2 border-b border-slate-200 pb-2"
-      >
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition ${
-                active
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                  active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
+      {/* Mode Switcher: Top Trending vs Worst & Gap Signals (Top 25) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Signal polarity mode"
+          className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs"
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode("top")}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3.5 font-semibold transition ${
+              viewMode === "top"
+                ? "bg-slate-900 text-white"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Top Trending</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("worst")}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3.5 font-semibold transition ${
+              viewMode === "worst"
+                ? "bg-rose-700 text-white"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Worst &amp; Gap Signals (Top 25)</span>
+          </button>
+        </div>
+        {viewMode === "worst" && (
+          <p className="text-xs text-slate-500">
+            Live 1★–2★ app complaints, lowest-rated apps, failed/zero-traction web ideas &amp; low-search keywords.
+          </p>
+        )}
       </div>
 
-      {error && (
+      {/* Tabs */}
+      {viewMode === "top" ? (
+        <div
+          role="tablist"
+          aria-label="Trending categories"
+          className="flex flex-wrap gap-2 border-b border-slate-200 pb-2"
+        >
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition ${
+                  active
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div
+          role="tablist"
+          aria-label="Worst and gap signal categories"
+          className="flex flex-wrap gap-2 border-b border-slate-200 pb-2"
+        >
+          {worstTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeWorstTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveWorstTab(tab.id)}
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition ${
+                  active
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {viewMode === "top" && error && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
           {error}
         </div>
       )}
 
-      {loading && !data ? (
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-xs text-slate-600">
-          <Loader2 className="h-4 w-4 animate-spin text-blue-700" aria-hidden="true" />
-          <span>Fetching live regional trends...</span>
+      {viewMode === "worst" && worstError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+          {worstError}
         </div>
-      ) : (
-        <>
-          {/* TAB 1: TRENDING TOPICS */}
+      )}
+
+      {viewMode === "top" ? (
+        loading && !data ? (
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-xs text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin text-blue-700" aria-hidden="true" />
+            <span>Fetching live regional trends...</span>
+          </div>
+        ) : (
+          <>
+            {/* TAB 1: TRENDING TOPICS */}
           {activeTab === "topics" && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {(data?.topics ?? []).length === 0 ? (
@@ -546,10 +684,289 @@ export default function TrendingPage() {
           {data && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-500">
               <span>
-                Live public feeds: Google Trends ({data.sourceStatus.googleTrends}) · AI News ({data.sourceStatus.aiNews}) · OpenAlex/arXiv Papers ({data.sourceStatus.academicPapers}) · Show HN ({data.sourceStatus.hackerNews}) · GitHub ({data.sourceStatus.githubRising}) · Apple Store ({data.sourceStatus.appleApps})
+                Live public feeds: Google Trends ({data.sourceStatus.googleTrends}) · AI News ({data.sourceStatus.aiNews}) · OpenAlex/arXiv Papers ({data.sourceStatus.academicPapers}) · Show HN ({data.sourceStatus.hackerNews}) · GitHub ({data.sourceStatus.githubRising}) · Apple &amp; Play Store ({data.sourceStatus.appleApps})
               </span>
               <span className="font-mono">
                 Fetched {data.fetchedAt.slice(0, 16).replace("T", " ")} UTC
+              </span>
+            </div>
+          )}
+        </>
+        )
+      ) : worstLoading && !worstData ? (
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-xs text-slate-600">
+          <Loader2 className="h-4 w-4 animate-spin text-rose-700" aria-hidden="true" />
+          <span>Scanning live 1★–2★ app reviews, lowest-rated apps, failed web launches &amp; low-search keywords...</span>
+        </div>
+      ) : (
+        <>
+          {/* WORST TAB 1: 1★–2★ APP REVIEWS (TOP 25) */}
+          {activeWorstTab === "worstReviews" && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(worstData?.worstReviews ?? []).length === 0 ? (
+                <Card className="sm:col-span-2 lg:col-span-3">
+                  <CardContent className="p-6 text-xs text-slate-600">
+                    No live 1★–2★ app reviews returned right now. Click Refresh or switch country.
+                  </CardContent>
+                </Card>
+              ) : (
+                worstData!.worstReviews.map((rev) => (
+                  <Card key={rev.id} className="flex flex-col justify-between">
+                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-slate-400">
+                            #{rev.rank}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="outline" className="border-rose-200 bg-rose-50 font-mono text-[10px] text-rose-800">
+                              {"★".repeat(rev.stars)} ({rev.stars}/5)
+                            </Badge>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {rev.platform}
+                            </Badge>
+                          </div>
+                        </div>
+                        <h2 className="mt-1.5 text-sm font-semibold text-slate-900">
+                          {rev.appName}
+                        </h2>
+                        <p className="mt-1.5 line-clamp-4 text-xs leading-relaxed text-slate-600">
+                          &ldquo;{rev.reviewText}&rdquo;
+                        </p>
+                        {rev.date && (
+                          <p className="mt-1.5 font-mono text-[10px] text-slate-400">
+                            {rev.source} · {rev.date}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <a
+                          href={rev.storeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
+                        >
+                          <span>Store page</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <Link
+                          href={buildValidateHref(activeCountryCode, `Fix ${rev.appName} complaint: ${rev.reviewText.slice(0, 75)}`)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <span>Validate fix</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* WORST TAB 2: WORST / LOW-RATED APPS (TOP 25) */}
+          {activeWorstTab === "worstApps" && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(worstData?.worstApps ?? []).length === 0 ? (
+                <Card className="sm:col-span-2 lg:col-span-3">
+                  <CardContent className="p-6 text-xs text-slate-600">
+                    No low-rated app records returned right now. Click Refresh or switch country.
+                  </CardContent>
+                </Card>
+              ) : (
+                worstData!.worstApps.map((app) => (
+                  <Card key={app.id} className="flex flex-col justify-between">
+                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                      <div>
+                        <div className="flex items-start gap-3">
+                          {app.iconUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={app.iconUrl}
+                              alt=""
+                              className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 font-mono text-xs font-bold text-slate-500">
+                              #{app.rank}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[11px] font-bold text-slate-400">
+                                #{app.rank}
+                              </span>
+                              <Badge
+                                variant="outline"
+                                className={`font-mono text-[10px] ${
+                                  app.rating < 3.8
+                                    ? "border-rose-200 bg-rose-50 text-rose-800"
+                                    : "border-amber-200 bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {app.ratingLabel}
+                              </Badge>
+                              <Badge variant="secondary" className="text-[10px]">
+                                {app.platform}
+                              </Badge>
+                            </div>
+                            <h2 className="mt-1 truncate text-sm font-semibold text-slate-900">
+                              {app.name}
+                            </h2>
+                            <p className="truncate text-xs text-slate-500">{app.developer}</p>
+                          </div>
+                        </div>
+                        <p className="mt-2.5 text-xs text-slate-600">{app.painSignal}</p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <a
+                          href={app.storeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
+                        >
+                          <span>Google Play</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <Link
+                          href={buildValidateHref(activeCountryCode, `Better alternative to ${app.name}`)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <span>Validate gap</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* WORST TAB 3: WORST WEB & SAAS IDEAS (TOP 25) */}
+          {activeWorstTab === "worstWebIdeas" && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(worstData?.worstWebIdeas ?? []).length === 0 ? (
+                <Card className="sm:col-span-2 lg:col-span-3">
+                  <CardContent className="p-6 text-xs text-slate-600">
+                    No failed or zero-traction web launches returned right now.
+                  </CardContent>
+                </Card>
+              ) : (
+                worstData!.worstWebIdeas.map((item) => (
+                  <Card key={item.id} className="flex flex-col justify-between">
+                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-slate-400">
+                            #{item.rank}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] ${
+                              item.category === "Failed / Post-Mortem"
+                                ? "border-rose-200 bg-rose-50 text-rose-800"
+                                : "border-amber-200 bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {item.signalBadge}
+                          </Badge>
+                        </div>
+                        <h2 className="mt-1.5 line-clamp-2 text-sm font-semibold text-slate-900">
+                          {item.title}
+                        </h2>
+                        <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <a
+                          href={item.discussionUrl || item.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
+                        >
+                          <span>Source</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <Link
+                          href={buildValidateHref(activeCountryCode, item.title)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <span>Validate pivot</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* WORST TAB 4: LOW-SEARCH / COLD KEYWORDS (TOP 25) */}
+          {activeWorstTab === "lowSearchKeywords" && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(worstData?.lowSearchKeywords ?? []).length === 0 ? (
+                <Card className="sm:col-span-2 lg:col-span-3">
+                  <CardContent className="p-6 text-xs text-slate-600">
+                    No low-search or long-tail keywords returned right now.
+                  </CardContent>
+                </Card>
+              ) : (
+                worstData!.lowSearchKeywords.map((kw) => (
+                  <Card key={kw.id} className="flex flex-col justify-between">
+                    <CardContent className="flex h-full flex-col justify-between gap-3 p-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-slate-400">
+                            #{kw.rank}
+                          </span>
+                          <Badge variant="outline" className="text-[10px]">
+                            {kw.tailTier}
+                          </Badge>
+                        </div>
+                        <h2 className="mt-1.5 text-sm font-semibold text-slate-900">
+                          {kw.keyword}
+                        </h2>
+                        <p className="mt-1 text-xs text-slate-600">{kw.reason}</p>
+                        <p className="mt-1.5 font-mono text-[10px] text-slate-400">
+                          {kw.source} · {kw.wordCount} words
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <a
+                          href={kw.searchUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 hover:text-blue-700"
+                        >
+                          <span>Check SERP</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                        <Link
+                          href={buildValidateHref(activeCountryCode, kw.keyword)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <span>Validate keyword</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Worst Signals Provenance Footer */}
+          {worstData && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-500">
+              <span>
+                Live gap feeds: 1★–2★ Reviews ({worstData.sourceStatus.worstReviews}) · Low-Rated Apps ({worstData.sourceStatus.worstApps}) · Failed/Zero-Traction Web ({worstData.sourceStatus.worstWebIdeas}) · Low-Search Keywords ({worstData.sourceStatus.lowSearchKeywords})
+              </span>
+              <span className="font-mono">
+                Fetched {worstData.fetchedAt.slice(0, 16).replace("T", " ")} UTC
               </span>
             </div>
           )}

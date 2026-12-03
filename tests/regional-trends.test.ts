@@ -16,6 +16,13 @@ import {
 import { buildVerificationLinks } from "@/lib/feasibility/zeroCostGate";
 import { MARKET_CAPABILITY_BY_CODE } from "@/lib/capabilities/markets";
 import { GET as getTrendingRoute } from "@/app/api/trending/route";
+import { GET as getWorstTrendingRoute } from "@/app/api/trending/worst/route";
+import {
+  parseGooglePlayLowStarReviews,
+  parseGooglePlaySearchAppsWithRatings,
+  parseGoogleSuggestKeywords,
+  parseHnWorstWebIdeas,
+} from "@/lib/trending/worstSignals";
 
 test("resolveCountryFromIsoOrCode maps ISO2 and market codes accurately (including GB -> UK)", () => {
   assert.equal(resolveCountryFromIsoOrCode("gb")?.code, "UK");
@@ -228,4 +235,52 @@ test("OpenAlex and arXiv parsers extract papers with Google Scholar links, and F
   assert.equal(appleChartGames[0].name, "Tidy Room!");
   assert.equal(appleChartGames[0].rating, "4.8★");
   assert.equal(appleChartGames[0].iconUrl, "https://is1-ssl.mzstatic.com/img/128x128bb.jpg");
+});
+
+test("Worst & Gap Signals parsers extract 1-2 star reviews, low-rated apps, failed web ideas, and low-search keywords", async () => {
+  const playApps = parseGooglePlaySearchAppsWithRatings(
+    `<a href="/store/apps/details?id=com.buggy.scanner"><img src="https://play-lh.googleusercontent.com/s=1" /><div title="Buggy PDF Scanner"></div><div aria-label="Rated 2.8 stars out of five stars">2.8</div></a>`
+  );
+  assert.equal(playApps.length, 1);
+  assert.equal(playApps[0].rating, 2.8);
+  assert.equal(playApps[0].name, "Buggy PDF Scanner");
+
+  const lowReviews = parseGooglePlayLowStarReviews(
+    `<h1>Buggy PDF Scanner</h1><div aria-label="Rated 1 stars out of five stars"></div><span class="bp9Aid">March 23, 2025</span><div class="h3YV2d">App crashes every time I scan a receipt and still charges my card.</div><div aria-label="Rated 5 stars out of five stars"></div><div class="h3YV2d">Love this app so much!</div>`,
+    { packageId: "com.buggy.scanner" }
+  );
+  assert.equal(lowReviews.length, 1);
+  assert.equal(lowReviews[0].stars, 1);
+  assert.equal(lowReviews[0].appName, "Buggy PDF Scanner");
+
+  const worstWeb = parseHnWorstWebIdeas(
+    {
+      hits: [
+        {
+          objectID: "999",
+          title: "Show HN: Yet another todo list app",
+          url: "https://example.com",
+          points: 1,
+          num_comments: 0,
+        },
+      ],
+    },
+    "Zero-Traction Launch"
+  );
+  assert.equal(worstWeb.length, 1);
+  assert.equal(worstWeb[0].category, "Zero-Traction Launch");
+  assert.equal(worstWeb[0].title, "Yet another todo list app");
+
+  const lowKws = parseGoogleSuggestKeywords(
+    ["why is there no app for ", ["why is there no app for local bakery invoice tracking"]],
+    "noapp",
+    "US"
+  );
+  assert.equal(lowKws.length, 1);
+  assert.equal(lowKws[0].tailTier, "Ultra Long-Tail");
+
+  const badRes = await getWorstTrendingRoute(
+    new Request("https://example.com/api/trending/worst?country=INVALID")
+  );
+  assert.equal(badRes.status, 400);
 });
